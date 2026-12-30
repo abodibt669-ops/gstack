@@ -22,12 +22,8 @@ if (isPost()) {
         $error = __("Please enter a valid email address.");
     } elseif (!valid_phone($phone)) {
         $error = __("Please enter a Saudi mobile number in the form 05XXXXXXXX.");
-    } elseif (strlen($pass) < 8) {
-        $error = __("Password must be at least 8 characters.");
-    } elseif (strlen($pass) > 200) {
-        // bcrypt only reads the first 72 bytes; a huge password is just a way
-        // to make the server do pointless work.
-        $error = __("Password is too long.");
+    } elseif (password_problem($pass) !== '') {
+        $error = password_problem($pass);
     } elseif (signups_blocked($conn)) {
         $error = __('Too many new accounts from this connection. Please try again in an hour.');
         audit('account.signup_blocked');

@@ -20,6 +20,16 @@ const COURT_STATUSES = ['available' => 'Available', 'maintenance' => 'Maintenanc
 const MAX_BOOKING_DAYS_AHEAD = 90;
 const MAX_BOOKING_HOURS = 8;
 
+// The one rule set for a new password (sign-up and password reset). Returns
+// the problem, or '' when the password is acceptable.
+function password_problem(string $pass): string {
+    if (strlen($pass) < 8)   return __('Password must be at least 8 characters.');
+    // bcrypt only reads the first 72 bytes; a huge password is just a way to
+    // make the server do pointless work.
+    if (strlen($pass) > 200) return __('Password is too long.');
+    return '';
+}
+
 // bcrypt work factor for every stored password. Set here rather than left to
 // PASSWORD_DEFAULT's own: PHP 8.3 and older use cost 10, below today's
 // recommendation, and on those versions the re-hash at login would have

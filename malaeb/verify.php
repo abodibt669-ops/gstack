@@ -9,6 +9,7 @@
 // scripts off the same form posts normally and the page redirects back.
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/includes/otp.php';
+require_once __DIR__ . '/includes/code_screen.php';
 
 if (isLoggedIn()) {
     redirect(home_for_role($_SESSION['role'] ?? ''));
@@ -33,24 +34,6 @@ if ($user['phone_verified_at'] !== null) {
     redirect(home_for_role($user['role']));
 }
 
-$ajax = ($_POST['ajax'] ?? '') === '1';
-
-// One exit for both kinds of POST: JSON for the animated screen, a flash
-// message and a redirect for the plain form (so a refresh never re-posts).
-function verify_reply(bool $ajax, array $payload, string $next = 'verify.php'): never {
-    if ($ajax) {
-        header('Content-Type: application/json; charset=UTF-8');
-        header('Cache-Control: no-store');
-        echo json_encode($payload, JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-    if (!empty($payload['message'])) {
-        flash(!empty($payload['good']) ? 'success' : 'error',
-              trim($payload['message'] . ' ' . ($payload['detail'] ?? '')));
-    }
-    redirect($next);
-}
-
 if (isPost()) {
     csrf_check();
     $action = input($_POST, 'action');
@@ -64,14 +47,14 @@ if (isPost()) {
             'limit'       => __('Too many codes sent. Please try again in an hour.'),
             default       => __('We could not send a code right now. Please try again.'),
         };
-        verify_reply($ajax, [
+        code_screen_reply([
             'result'   => $sent['ok'] ? 'sent' : 'not_sent',
             'good'     => $sent['ok'],
             'message'  => $msg,
             'wait'     => $sent['wait'],
             'tries'    => OTP_MAX_TRIES,
             'sim_code' => $sent['ok'] ? ($_SESSION['otp_sim_code'] ?? null) : null,
-        ]);
+        ], 'verify.php');
     }
 
     if ($action === 'verify') {
@@ -84,56 +67,41 @@ if (isPost()) {
         if ($verdict['result'] === 'ok') {
             loginUser($user);
             $next = home_for_role($user['role']);
-            verify_reply($ajax, [
+            code_screen_reply([
                 'result'  => 'ok',
                 'good'    => true,
                 'message' => __('Verified'),
                 'detail'  => __('Your number is confirmed. Welcome to Wagti!'),
                 'next'    => $next,
-            ], $next);
+            ], 'verify.php', $next);
         }
 
-        [$message, $detail] = match ($verdict['result']) {
-            'wrong'     => [__('Not a match'), $left > 0
-                               ? __('Tries left: :count', ['count' => $left])
-                               : __('No tries left. Send a new code.')],
-            'malformed' => [__('Enter all 6 digits.'), ''],
-            'expired'   => [__('This code has expired.'), __('Send a new code.')],
-            'spent'     => [__('No tries left.'), __('Send a new code.')],
-            default     => [__('No code is waiting.'), __('Send a new code.')],
-        };
-        verify_reply($ajax, [
+        [$message, $detail] = code_screen_failure($verdict['result'], $left);
+        code_screen_reply([
             'result'     => $verdict['result'],
             'good'       => false,
             'message'    => $message,
             'detail'     => $detail,
             'tries_left' => $left,
-        ]);
+        ], 'verify.php');
     }
 
-    verify_reply($ajax, ['result' => 'bad_request', 'message' => __('Something went wrong. Please try again.')]);
+    code_screen_reply(['result' => 'bad_request', 'message' => __('Something went wrong. Please try again.')], 'verify.php');
 }
 
 $latest = otp_latest($conn, $userId);
-$wait   = otp_resend_wait($latest);
-$sim    = $_SESSION['otp_sim_code'] ?? '';
 
 // Say so up front when there is no code worth typing (none sent because a
 // limit was hit, or the last one expired or ran out of tries).
 $live = $latest && $latest['used_at'] === null && (int)$latest['is_expired'] === 0
      && (int)$latest['attempts'] < OTP_MAX_TRIES;
 
-$content = view('verify.html', [
-    'alerts'      => take_flash(),
-    'status'      => $live ? '' : __('No code is waiting. Send a new code.'),
-    'phone'       => otp_mask_phone((string)$user['phone']),
-    'csrf'        => csrf_field(),
-    'wait'        => $wait,
-    'wait_label'  => sprintf('%d:%02d', intdiv($wait, 60), $wait % 60),
-    // Always there in test mode (hidden while there is no code), so a code
-    // sent from the screen later can be filled in without a reload.
-    'sim_note'    => SMS_MODE === 'simulate'
-        ? view('partials/otp_sim_note.html', ['code' => $sim, 'hidden' => raw($sim === '' ? ' hidden' : '')])
-        : raw(''),
-]);
-render_page('Enter the code', $content);
+code_screen_render(
+    'Enter the code',
+    raw(e(__('We sent a 6-digit code to')) . ' <bdi class="otp-phone" dir="ltr">'
+        . e(otp_mask_phone((string)$user['phone'])) . '</bdi>'),
+    'verify.php',
+    otp_resend_wait($latest),
+    $live ? '' : __('No code is waiting. Send a new code.'),
+    home_for_role($user['role'])
+);

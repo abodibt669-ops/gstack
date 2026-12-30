@@ -6,7 +6,7 @@
        data-paste-hint="{{t:Long-press the boxes to paste.}}"
        data-error="{{t:Something went wrong. Please try again.}}">
     <h1>{{t:Enter the code}}</h1>
-    <p class="muted otp-sub">{{t:We sent a 6-digit code to}} <bdi class="otp-phone" dir="ltr">{{phone}}</bdi></p>
+    <p class="muted otp-sub">{{intro}}</p>
     {{alerts}}
 
     <!-- The print the code "draws": decoration only, js/otp.js paints it on
@@ -14,7 +14,7 @@
          the plain form below works on its own. -->
     <div class="otp-panel" aria-hidden="true"></div>
 
-    <form class="otp-form" method="POST" action="verify.php">
+    <form class="otp-form" method="POST" action="{{action}}">
       {{csrf}}
       <input type="hidden" name="action" value="verify">
       <label class="otp-label" for="otp-code">{{t:Verification code}}</label>
@@ -29,7 +29,7 @@
       </div>
       <!-- Never needed normally: after a right code the page moves on by itself.
            Shown only if it is still here a few seconds later. -->
-      <a class="btn btn-primary otp-continue" href="courts.php" hidden>{{t:Continue}}</a>
+      <a class="btn btn-primary otp-continue" href="{{continue_href}}" hidden>{{t:Continue}}</a>
       <p class="otp-status" id="otp-status" aria-live="polite"><span class="otp-msg">{{status}}</span> <span class="otp-detail"></span></p>
       <div class="form-actions otp-submit">
         <button class="btn btn-primary" type="submit">{{t:Verify}}</button>
@@ -38,7 +38,7 @@
 
     <div class="otp-tools">
       <button class="otp-link otp-paste" type="button" hidden>{{t:Paste code}}</button>
-      <form class="otp-resend" method="POST" action="verify.php">
+      <form class="otp-resend" method="POST" action="{{action}}">
         {{csrf}}
         <input type="hidden" name="action" value="resend">
         <button class="otp-link otp-resend-btn" type="submit" data-label="{{t:Send a new code}}">{{t:Send a new code}}</button>
