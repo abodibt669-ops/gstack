@@ -2,6 +2,7 @@
 // login.php — LOGIN (logic). Fills templates/login.html.
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/includes/throttle.php';
+require_once __DIR__ . '/includes/otp.php';
 
 $error = '';
 $email = '';
@@ -16,7 +17,7 @@ if (isPost()) {
         // nothing from trying more — not even a correct guess gets through.
         $error = __('Too many failed attempts. Please wait :minutes minutes and try again.', ['minutes' => LOGIN_LOCK_MINUTES]);
     } else {
-        $stmt = $conn->prepare("SELECT user_id, full_name, password, role FROM users WHERE email = ?");
+        $stmt = $conn->prepare("SELECT user_id, full_name, password, role, phone FROM users WHERE email = ?");
         $stmt->bind_param("s", $email);
         $stmt->execute();
         $user = $stmt->get_result()->fetch_assoc();
@@ -32,11 +33,17 @@ if (isPost()) {
             }
 
             login_succeeded($conn, $email);
-            loginUser($user);
 
-            // Each role lands on its own home.
-            $home = ['admin' => 'admin/dashboard.php', 'owner' => 'owner/dashboard.php'];
-            redirect($home[$user['role']] ?? 'courts.php');
+            // Right password, but the mobile number on this account has never
+            // been confirmed: the code step comes first, and only a right
+            // code logs them in (verify.php).
+            if (otp_needs_verification($conn, (int)$user['user_id'])) {
+                otp_begin($conn, (int)$user['user_id'], (string)$user['phone']);
+                redirect('verify.php');
+            }
+
+            loginUser($user);
+            redirect(home_for_role($user['role']));
         }
 
         login_failed($conn, $email);

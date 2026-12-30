@@ -113,6 +113,18 @@ $ins = $conn->prepare("INSERT INTO users (full_name, email, password, phone, rol
 $ins->bind_param("sssss", $name, $email, $hash, $phone, $role);
 $ins->execute();
 
+// Whoever runs this tool is already trusted with the server, so the account
+// does not go through the phone code step. Done as a separate statement so the
+// tool still works on a database that predates migrations/002 (no column yet:
+// nothing to mark, and the code step is off there anyway).
+try {
+    $ver = $conn->prepare("UPDATE users SET phone_verified_at = NOW() WHERE user_id = ?");
+    $ver->bind_param("i", $ins->insert_id);
+    $ver->execute();
+} catch (mysqli_sql_exception $e) {
+    if ($e->getCode() !== 1054) throw $e;   // 1054 = unknown column
+}
+
 fwrite(STDOUT, "\nCreated {$role}: {$name} <{$email}> (user_id {$ins->insert_id})\n");
 if ($generated) {
     fwrite(STDOUT, "Generated password (shown once — save it now): {$pass}\n");

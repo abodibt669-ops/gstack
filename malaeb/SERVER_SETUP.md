@@ -11,6 +11,9 @@ registration fails with a fatal error, and without curl live payments fail.
 - **Your machine only:** `database.sql` — drops everything and loads demo accounts with public
   passwords (admin123 / pass1234). Never import it on the real server.
 - **A database created before login throttling:** run `migrations/001_login_attempts.sql` once.
+- **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
+  Every account that already exists is marked confirmed, so nobody is stopped at a code screen
+  after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
 
 ## 3. Create the admin (and court owners)
 The website cannot create admins or owners, on purpose. From the command line on the server:
@@ -29,6 +32,7 @@ Run it with the same `MALAEB_DB_*` environment variables as the site.
 | `WAGTI_PAYMENTS_MODE` | `live` |
 | `MOYASAR_SECRET_KEY` / `MOYASAR_PUBLISHABLE_KEY` | your real keys from the Moyasar dashboard |
 | `WAGTI_BASE_URL` | **Required.** The site's public `https://` address, e.g. `https://wagti.example.com` (include the subfolder if the site lives in one). The payment callback URL is built from it; without it the callback would come from the visitor's `Host` header, which a visitor can forge, so payments stay off until it is set. |
+| `WAGTI_SMS_MODE` | leave unset. No SMS provider is connected yet, so on production the phone code step is **off** (sign-up works as before) and the log says so. Locally it defaults to `simulate`. `off` turns it off anywhere. |
 | `MOYASAR_API_BASE` | **leave unset** (defaults to `https://api.moyasar.com/v1`). It exists only so tests can point at a stub gateway; set on a real server, your secret key would be sent to whatever it points at. |
 
 With Apache + mod_php (the XAMPP setup), set these with `SetEnv NAME value` in the virtual host.
@@ -55,3 +59,13 @@ Within any 15 minutes, logins are refused for 15 minutes after:
 A successful login clears that email's failures. If the site sits behind a proxy/CDN (e.g.
 Cloudflare), configure Apache `mod_remoteip` so the real visitor IP is used — otherwise every
 visitor shares the proxy's IP, and the per-IP limits then apply to everyone at once.
+
+## 7. Phone code step
+After sign-up, a customer types a 6-digit code sent to their mobile before the account opens.
+It needs an SMS provider, which is not connected yet: on production the step is off until one is
+added in `includes/sms.php` (a `live` mode, key read from the environment, sender name
+registered with CST). The simulated sender used on development machines shows the code on screen
+and is refused on production, because a code shown on the page proves nothing.
+Limits: 10 minutes and 3 tries per code, 30 seconds between codes, 5 codes an hour per account,
+20 an hour per IP (texts cost money per message). The per-IP limit needs the real visitor IP,
+the same `mod_remoteip` note as above.

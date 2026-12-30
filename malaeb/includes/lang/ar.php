@@ -236,4 +236,34 @@ return [
     'Location is required (up to 150 characters).' => 'الموقع مطلوب (حتى 150 حرف).',
     'Price must be a number greater than zero.' => 'السعر لازم يكون رقم أكبر من صفر.',
     'Please choose a valid status.' => 'اختر حالة صحيحة.',
+
+    // --- phone code step (verify.php, includes/otp.php) -------------------
+    'Enter the code'            => 'أدخل الرمز',
+    'We sent a 6-digit code to' => 'أرسلنا رمزًا من 6 أرقام إلى',
+    'Verification code'         => 'رمز التحقق',
+    'Verify'                    => 'تحقق',
+    'Send a new code'           => 'أرسل رمزًا جديدًا',
+    'Send a new code.'          => 'اطلب رمزًا جديدًا.',
+    'Test mode'                 => 'وضع التجربة',
+    'No text message was sent. Your code is' => 'ما انرسلت رسالة نصية. رمزك هو',
+    'Your Wagti code is :code. It expires in :minutes minutes. Never share it with anyone.'
+        => 'رمزك في وقتي هو :code. ينتهي خلال :minutes دقائق. لا تعطيه لأي أحد.',
+    'New code sent.'            => 'أرسلنا رمزًا جديدًا.',
+    'Please wait :seconds seconds before asking for another code.'
+        => 'انتظر :seconds ثانية قبل ما تطلب رمزًا ثانيًا.',
+    'Too many codes sent. Please try again in an hour.'
+        => 'طلبت رموزًا كثيرة. حاول مرة ثانية بعد ساعة.',
+    'We could not send a code right now. Please try again.'
+        => 'ما قدرنا نرسل الرمز الحين. حاول مرة ثانية.',
+    'Verified'                  => 'تم التحقق',
+    'Your number is confirmed. Welcome to Wagti!' => 'تم تأكيد رقمك. أهلًا بك في وقتي!',
+    'Not a match'               => 'الرمز غير صحيح',
+    'Tries left: :count'        => 'المحاولات المتبقية: :count',
+    'No tries left. Send a new code.' => 'خلصت المحاولات. اطلب رمزًا جديدًا.',
+    'No tries left.'            => 'خلصت المحاولات.',
+    'Enter all 6 digits.'       => 'أدخل الأرقام الستة كلها.',
+    'This code has expired.'    => 'انتهت صلاحية الرمز.',
+    'No code is waiting.'       => 'ما فيه رمز بانتظارك.',
+    'No code is waiting. Send a new code.' => 'ما فيه رمز بانتظارك. اطلب رمزًا جديدًا.',
+    'Something went wrong. Please try again.' => 'صار خطأ. حاول مرة ثانية.',
 ];

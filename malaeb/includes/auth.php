@@ -38,9 +38,15 @@ function isOwner(): bool {
 // session id in the victim's browser still holds a valid one after they log in.
 function loginUser(array $user): void {
     session_regenerate_id(true);
+    unset($_SESSION['verify_user_id'], $_SESSION['otp_sim_code']);
     $_SESSION['user_id']   = (int)$user['user_id'];
     $_SESSION['full_name'] = $user['full_name'];
     $_SESSION['role']      = $user['role'];
+}
+
+// Where each role lands after logging in.
+function home_for_role(string $role): string {
+    return ['admin' => 'admin/dashboard.php', 'owner' => 'owner/dashboard.php'][$role] ?? 'courts.php';
 }
 
 function logoutUser(): void {

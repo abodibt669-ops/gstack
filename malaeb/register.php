@@ -1,6 +1,7 @@
 <?php
 // register.php — REGISTER (logic). Fills templates/register.html.
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/includes/otp.php';
 
 $error = '';
 $name = $email = $phone = '';
@@ -37,6 +38,13 @@ if (isPost()) {
             // take the address, and the old code would then hit a raw SQL error.
             $ins->execute();
 
+            // The account exists, but they are not logged in until they type
+            // the code sent to the number they gave (verify.php). With the
+            // code step off (see config/sms.php) they go straight in.
+            if (otp_enabled($conn)) {
+                otp_begin($conn, (int)$ins->insert_id, $phone);
+                redirect('verify.php');
+            }
             loginUser([
                 'user_id'   => $ins->insert_id,
                 'full_name' => $name,

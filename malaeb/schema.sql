@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS users (
     password   VARCHAR(255) NOT NULL,
     phone      VARCHAR(20),
     role       ENUM('admin','owner','customer') NOT NULL DEFAULT 'customer',
+    -- When the customer proved they own this number by typing the code sent
+    -- to it (see includes/otp.php). NULL = not yet: the account exists but
+    -- cannot log in past verify.php. Accounts made with tools/create_user.php
+    -- are set at creation, since whoever runs that is already trusted.
+    phone_verified_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -91,4 +96,21 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     attempted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_email_time (email, attempted_at),
     INDEX idx_ip_time (ip, attempted_at)
+);
+
+-- One-time codes sent to confirm a customer's mobile number (includes/otp.php).
+-- Only a hash of each code is kept. Rows older than a day are purged.
+CREATE TABLE IF NOT EXISTS phone_codes (
+    code_id    INT AUTO_INCREMENT PRIMARY KEY,
+    user_id    INT NOT NULL,
+    phone      VARCHAR(20) NOT NULL,
+    ip         VARCHAR(45) NOT NULL,
+    code_hash  CHAR(64)    NOT NULL,
+    attempts   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME    NOT NULL,
+    used_at    TIMESTAMP   NULL DEFAULT NULL,
+    INDEX idx_user (user_id, code_id),
+    INDEX idx_ip_time (ip, created_at),
+    CONSTRAINT fk_code_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );

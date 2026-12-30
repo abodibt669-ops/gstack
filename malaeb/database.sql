@@ -11,6 +11,7 @@
 CREATE DATABASE IF NOT EXISTS malaeb_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE malaeb_db;
 
+DROP TABLE IF EXISTS phone_codes;
 DROP TABLE IF EXISTS login_attempts;
 DROP TABLE IF EXISTS bookings;
 DROP TABLE IF EXISTS courts;
@@ -23,18 +24,24 @@ CREATE TABLE users (
     password   VARCHAR(255) NOT NULL,
     phone      VARCHAR(20),
     role       ENUM('admin','owner','customer') NOT NULL DEFAULT 'customer',
+    -- When the customer proved they own this number by typing the code sent
+    -- to it (see includes/otp.php). NULL = not yet: the account exists but
+    -- cannot log in past verify.php. Accounts made with tools/create_user.php
+    -- are set at creation, since whoever runs that is already trusted.
+    phone_verified_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-INSERT INTO users (full_name, email, password, phone, role) VALUES
-('System Admin',      'admin@wagti.com',  '$2y$12$UFJ6qMhtEZeDBq.jIzIgjuVxmJkpukIilMHLplI.0IDcjLxoLv0nm', '0500000000', 'admin'),
-('Saud Alqahtani',    'saud@example.com',  '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0551112222', 'customer'),
-('Mohammed Alharbi',  'mohd@example.com',  '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0553334444', 'customer'),
-('Fahad Alotaibi',    'fahad@example.com', '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0555556666', 'customer'),
-('Nawaf Aldossari',   'nawaf@example.com', '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0557778888', 'customer'),
-('Yousef Alshehri',   'yousef@example.com','$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0559990000', 'customer'),
-('Khalid Al Nakheel', 'khalid@courts.com', '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0561234567', 'owner'),
-('Rakan Padel Group', 'rakan@courts.com',  '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0567654321', 'owner');
+-- Demo accounts count as already verified, so they log straight in.
+INSERT INTO users (full_name, email, password, phone, role, phone_verified_at) VALUES
+('System Admin',      'admin@wagti.com',  '$2y$12$UFJ6qMhtEZeDBq.jIzIgjuVxmJkpukIilMHLplI.0IDcjLxoLv0nm', '0500000000', 'admin', CURRENT_TIMESTAMP),
+('Saud Alqahtani',    'saud@example.com',  '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0551112222', 'customer', CURRENT_TIMESTAMP),
+('Mohammed Alharbi',  'mohd@example.com',  '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0553334444', 'customer', CURRENT_TIMESTAMP),
+('Fahad Alotaibi',    'fahad@example.com', '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0555556666', 'customer', CURRENT_TIMESTAMP),
+('Nawaf Aldossari',   'nawaf@example.com', '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0557778888', 'customer', CURRENT_TIMESTAMP),
+('Yousef Alshehri',   'yousef@example.com','$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0559990000', 'customer', CURRENT_TIMESTAMP),
+('Khalid Al Nakheel', 'khalid@courts.com', '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0561234567', 'owner', CURRENT_TIMESTAMP),
+('Rakan Padel Group', 'rakan@courts.com',  '$2y$12$LrYa8W.U3ybulhTu01CcLOe9bPtAwvEs0KP5g/VuoM049H9fdf2Y.', '0567654321', 'owner', CURRENT_TIMESTAMP);
 
 CREATE TABLE courts (
     court_id       INT AUTO_INCREMENT PRIMARY KEY,
@@ -129,4 +136,21 @@ CREATE TABLE login_attempts (
     attempted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_email_time (email, attempted_at),
     INDEX idx_ip_time (ip, attempted_at)
+);
+
+-- One-time codes sent to confirm a customer's mobile number (includes/otp.php).
+-- Only a hash of each code is kept. Rows older than a day are purged.
+CREATE TABLE phone_codes (
+    code_id    INT AUTO_INCREMENT PRIMARY KEY,
+    user_id    INT NOT NULL,
+    phone      VARCHAR(20) NOT NULL,
+    ip         VARCHAR(45) NOT NULL,
+    code_hash  CHAR(64)    NOT NULL,
+    attempts   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    created_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME    NOT NULL,
+    used_at    TIMESTAMP   NULL DEFAULT NULL,
+    INDEX idx_user (user_id, code_id),
+    INDEX idx_ip_time (ip, created_at),
+    CONSTRAINT fk_code_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );

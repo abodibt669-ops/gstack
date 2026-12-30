@@ -19,10 +19,27 @@ with fresh sample data, so you can always get back to a clean demo.
 ## Running the tests
 ```
 php tests/run_tests.php
+php tests/payment_tests.php
 php tests/i18n_tests.php
+php tests/otp_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
+
+## Phone code after sign-up
+A new account is not logged in straight away: Wagti sends a 6-digit code to the
+mobile number given at sign-up, and only the right code opens the account
+(`verify.php`). Logging in with the right password on an account that never
+typed its code leads back to the same screen. The demo accounts above, and
+accounts made with `tools/create_user.php`, are already confirmed.
+
+No SMS provider is connected yet. On your machine the sender is simulated: the
+screen shows the code in a "Test mode" note and the PHP error log has it too.
+Each code lasts 10 minutes and allows 3 tries; a new code can be asked for
+after 30 seconds, up to 5 an hour per account and 20 an hour per IP.
+`WAGTI_SMS_MODE=off` turns the step off. On a production server the simulated
+sender never runs, so the step stays off there until a real sender is added in
+`includes/sms.php`.
 
 ## Arabic / English
 The whole site is bilingual. The switch in the top bar (العربية / English)
@@ -90,6 +107,8 @@ malaeb/
   logout.php  admin/delete_court.php         # redirect only (no template)
   tests/run_tests.php         # checks the template filler and the validation rules
   tests/i18n_tests.php        # every English sentence has an Arabic translation
+  tests/otp_tests.php         # the phone code: right, wrong, expired, out of tries
+  verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   database.sql
 ```
@@ -106,6 +125,8 @@ malaeb/
 - **Sessions** get a new id at login, and the cookie is HttpOnly + SameSite=Lax.
 - **Ownership checks** in the query itself: `WHERE booking_id = ? AND user_id = ?`,
   so changing the id in the address bar cannot reach someone else's booking.
+- **Phone codes** are checked on the server, stored only as hashes, die after
+  10 minutes or 3 wrong tries, and are limited per account and per IP.
 - **Overlapping bookings** are prevented inside a transaction, so two people
   clicking at the same moment cannot both get the slot.
 
