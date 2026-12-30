@@ -1,3 +1,47 @@
+<!-- The 3D opening: a scroll journey drawn by js/opening/scene.js (three.js),
+     with still pictures instead when 3D is off or motion is reduced (the
+     "flat" class, which is also what shows without scripts). -->
+<section class="opening flat" id="op" aria-labelledby="op-lead" data-word="{{t:WAGTI}}" data-evening="{{t:PM}}">
+  <div class="op-trip" id="op-trip">
+    <div class="op-stage" id="op-stage">
+      <picture><source media="(min-aspect-ratio:1/1)" srcset="img/opening/hero-wide.jpg"><img class="op-poster" src="img/opening/hero.jpg" alt=""></picture>
+      <div class="op-ui">
+        <a class="op-skip" href="#op-courts">{{t:Courts}}</a>
+        <div class="op-cap" id="op-cap0">
+          <h1 class="op-lead" id="op-lead">{{t:Step onto your court}}</h1>
+          <div class="op-sports" id="op-sports" role="group" aria-label="{{t:Choose a sport}}">{{sport_buttons}}</div>
+          <p class="op-cue"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v13M3.5 9.5 9 15l5.5-5.5"/></svg><span>{{t:Swipe up and follow the ball}}</span></p>
+        </div>
+        <div class="op-cap" id="op-cap1"><h2>{{t:Your time.}}</h2><span class="op-time" id="op-time" dir="ltr"></span></div>
+        <div class="op-cap" id="op-cap2"><h2>{{t:Your court.}}</h2></div>
+        <div class="op-cap" id="op-cap3"><a class="op-btn" id="op-book" href="#op-courts">{{t:Book your court}}</a></div>
+        <div class="op-prog" aria-hidden="true"><i></i></div>
+      </div>
+    </div>
+    <div class="op-stills">
+      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="img/opening/clock-wide.jpg"><img src="img/opening/clock.jpg" alt="" loading="lazy"></picture><figcaption>{{t:Your time.}}</figcaption></figure>
+      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="img/opening/pitch-wide.jpg"><img src="img/opening/pitch.jpg" alt="" loading="lazy"></picture><figcaption>{{t:Your court.}}</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="op-courts" id="op-courts" tabindex="-1"><div class="op-in">
+    <h2>{{t:All courts}}</h2>
+    <p class="op-note">{{t:Tap a court to turn it in 3D, then book it.}}</p>
+    <div class="op-filter" id="op-filter" role="group" aria-label="{{t:Choose a sport}}">{{filter_buttons}}</div>
+    <div class="op-grid" id="op-grid">{{opening_cards}}</div>
+  </div></div>
+
+  <dialog class="op-dlg" id="op-dlg" aria-labelledby="op-dname">
+    <div class="op-view" id="op-view"><p class="op-hint" id="op-hint">{{t:Drag to turn the court}}</p></div>
+    <button class="op-close" id="op-close" type="button" aria-label="{{t:Close}}">×</button>
+    <div class="op-sheet">
+      <div><h2 id="op-dname"></h2><p class="op-loc" id="op-dloc"></p></div>
+      <p class="op-price"><b id="op-dprice"></b> {{t:SAR/hr}}</p>
+      <a class="op-btn" id="op-dbook" href="courts.php">{{t:Book this court}}</a>
+    </div>
+  </dialog>
+</section>
+
 <section class="hero">
   <div class="container hero-grid">
     <div class="hero-copy">
@@ -40,3 +84,7 @@
     {{cards}}
   </div>
 </section>
+
+<script src="js/opening/courts.js" defer></script>
+<script src="js/opening/scene.js" defer></script>
+<script src="js/opening.js" defer></script>

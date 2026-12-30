@@ -43,7 +43,34 @@ $stats = $conn->query(
           WHERE status = 'available' AND is_published = 1)                                 AS from_price"
 )->fetch_assoc();
 
+// The 3D opening: every listed court (under maintenance too, shown as such),
+// each card a real link to its booking page, plus the sport pickers.
+$openingCards = '';
+$all = $conn->query(
+    "SELECT court_id, name, sport_type, location, price_per_hour, status
+     FROM courts WHERE is_published = 1 ORDER BY FIELD(sport_type, 'Football', 'Padel', 'Basketball', 'Volleyball', 'Tennis'), price_per_hour"
+);
+while ($c = $all->fetch_assoc()) {
+    $openingCards .= view($c['status'] === 'available' ? 'partials/opening_card.html' : 'partials/opening_card_closed.html', [
+        'id'          => (int)$c['court_id'],
+        'sport'       => $c['sport_type'],
+        'sport_label' => __($c['sport_type']),
+        'name'        => $c['name'],
+        'location'    => $c['location'],
+        'price'       => number_format((float)$c['price_per_hour'], 0),
+    ])->html;
+}
+$sportButtons = '';
+$filterButtons = '<button type="button" data-sport="" aria-pressed="true">' . e(__('All')) . '</button>';
+foreach (SPORTS as $i => $s) {
+    $sportButtons  .= '<button type="button" data-sport="' . e($s) . '" aria-pressed="' . ($i === 0 ? 'true' : 'false') . '"><i></i>' . e(__($s)) . '</button>';
+    $filterButtons .= '<button type="button" data-sport="' . e($s) . '" aria-pressed="false">' . e(__($s)) . '</button>';
+}
+
 $content = view('index.html', [
+    'opening_cards'  => raw($openingCards),
+    'sport_buttons'  => raw($sportButtons),
+    'filter_buttons' => raw($filterButtons),
     'sport_options' => raw($sportOptions),
     'stat_sports'   => (int)$stats['sports'],
     'stat_districts'=> (int)$stats['districts'],

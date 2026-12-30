@@ -56,6 +56,17 @@ same limits apply: 10 minutes, 3 tries, 30 seconds between codes. Admin
 accounts are never reset by text message; on the server, run
 `php tools/set_password.php admin@example.com`.
 
+## The 3D opening
+The home page opens with a scroll journey in 3D: a floodlit court in front of
+the name, down through a clock made of courts, onto a night pitch, then to the
+real courts below, each a link to its booking page (shown first in a small
+3D viewer). It is drawn by code, `js/opening/scene.js` and `js/opening/courts.js`
+with three.js 0.160.1 (MIT, `js/vendor/three.min.js` and its licence), all
+served by the site itself, so the Content-Security-Policy stays as strict as
+before. three.js is only downloaded when the 3D will run. With motion reduced,
+no WebGL, or no scripts, the opening shows still pictures (`img/opening/`)
+instead, and the court links still work.
+
 ## Arabic / English
 The whole site is bilingual. The switch in the top bar (العربية / English)
 flips the page and is remembered in a `wagti_lang` cookie; a first visit
@@ -129,6 +140,7 @@ malaeb/
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
+  js/opening.js  js/opening/  js/vendor/three.min.js  img/opening/   # the 3D opening
 ```
 
 ## How the security pieces fit together

@@ -53,6 +53,16 @@ foreach (array_merge($templates, $allPhp) as $f) {
 }
 check('no page has an inline <script>, style="" or onclick="" (the policy would block it)', [], $inline);
 
+$remote = [];
+$scripts = array_merge(glob("$root/js/*.js"), glob("$root/js/opening/*.js"));
+foreach (array_merge($templates, $scripts) as $f) {
+    $src = file_get_contents($f);
+    if (preg_match('/<script[^>]*\bsrc="(?:https?:)?\/\//i', $src) || preg_match('/\bload\(\s*["\'](?:https?:)?\/\//', $src)) $remote[] = $rel($f);
+}
+check('every script comes from this site, three.js included (js/vendor/), none from a CDN', [], $remote);
+check('three.js is here, with its licence', [true, true],
+    [is_file("$root/js/vendor/three.min.js"), is_file("$root/js/vendor/three-LICENSE.txt")]);
+
 // ---------------------------------------------------------------
 echo "\nForms and access\n";
 // ---------------------------------------------------------------
