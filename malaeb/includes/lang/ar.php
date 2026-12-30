@@ -266,4 +266,8 @@ return [
     'No code is waiting.'       => 'ما فيه رمز بانتظارك.',
     'No code is waiting. Send a new code.' => 'ما فيه رمز بانتظارك. اطلب رمزًا جديدًا.',
     'Something went wrong. Please try again.' => 'صار خطأ. حاول مرة ثانية.',
+    'Paste code'                => 'لصق الرمز',
+    'Resend in :time'           => 'إعادة الإرسال بعد :time',
+    'Long-press the boxes to paste.' => 'اضغط مطولًا على الخانات للّصق.',
+    'Continue'                  => 'متابعة',
 ];

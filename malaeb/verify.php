@@ -126,8 +126,10 @@ $content = view('verify.html', [
     'csrf'        => csrf_field(),
     'wait'        => $wait,
     'wait_label'  => sprintf('%d:%02d', intdiv($wait, 60), $wait % 60),
-    'sim_note'    => $sim !== '' && SMS_MODE === 'simulate'
-        ? view('partials/otp_sim_note.html', ['code' => $sim])
+    // Always there in test mode (hidden while there is no code), so a code
+    // sent from the screen later can be filled in without a reload.
+    'sim_note'    => SMS_MODE === 'simulate'
+        ? view('partials/otp_sim_note.html', ['code' => $sim, 'hidden' => raw($sim === '' ? ' hidden' : '')])
         : raw(''),
 ]);
 render_page('Enter the code', $content);

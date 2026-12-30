@@ -110,7 +110,7 @@ malaeb/
   tests/otp_tests.php         # the phone code: right, wrong, expired, out of tries
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
-  css/style.css   js/main.js   database.sql
+  css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
 ```
 
 ## How the security pieces fit together

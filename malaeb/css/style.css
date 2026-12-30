@@ -249,3 +249,67 @@ html[lang="ar"] .hero-search label{font-size:13px}
   .nav{flex-wrap:wrap;height:auto;min-height:64px;padding-block:10px;row-gap:8px}
   .nav-links{flex-wrap:wrap;row-gap:8px}
 }
+
+/* ---------- PHONE CODE (verify.html, js/otp.js) ---------- */
+/* Without scripts this is a plain form: label, text field, Verify button.
+   js/otp.js adds .otp-js, which shows the print panel and the six boxes and
+   turns the real field into an invisible layer over the boxes, so typing,
+   iOS "From Messages" autofill and paste all still go into a real input. */
+.otp-section{padding-block:32px 56px}
+.otp-card{position:relative;max-width:440px;margin:0 auto;padding:30px 26px 24px;
+  --otp-ridge:241,243,236; --otp-accent:255,91,46; --otp-bad:255,92,92; --otp-good:59,227,138}
+.otp-card h1{font-size:34px;color:var(--pitch);margin-bottom:6px}
+.otp-sub{font-size:15px}
+.otp-phone{font-family:'Space Mono',monospace;font-weight:700;color:var(--pitch);white-space:nowrap}
+/* .btn and .otp-tools set display, which beats the hidden attribute. */
+.otp-card [hidden]{display:none!important}
+.otp-panel{display:none}
+.otp-canvas{display:none}
+.otp-status{min-height:1.5em;margin:12px 0 0;font-weight:700;font-size:15px;text-align:center}
+.otp-status .otp-detail{display:block;font-weight:600;color:#5c6a63}
+.otp-status.is-bad .otp-msg{color:#c42b30}
+.otp-status.is-good .otp-msg{color:#12673a}
+.otp-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
+.otp-resend{margin:0}
+.otp-link{background:none;border:0;padding:8px 2px;font:inherit;font-weight:700;font-size:15px;color:var(--flare-ink);cursor:pointer}
+.otp-link:disabled{color:#7b867f;cursor:default}
+.otp-link:not(:disabled):hover{text-decoration:underline}
+.otp-sim{margin:16px 0 0;padding:10px 14px;border:1px dashed #c99700;border-radius:10px;background:#fff9e6;color:#5a4500;font-size:14px}
+.otp-sim-code{font-family:'Space Mono',monospace;font-weight:700;font-size:16px;letter-spacing:.12em}
+.otp-continue{width:100%;justify-content:center;margin-top:6px;padding:16px 22px;font-size:17px}
+
+.otp-js .otp-panel{display:block;position:relative;margin:20px 0 18px;aspect-ratio:5/4;border-radius:22px;
+  background:radial-gradient(120% 90% at 50% 40%,var(--pitch-2) 0%,var(--pitch) 62%,#081c16 100%);
+  box-shadow:inset 0 0 0 1px rgba(216,251,79,.08),0 18px 40px -26px rgba(10,15,13,.7)}
+.otp-js .otp-canvas{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+.otp-js .otp-label,.otp-js .otp-submit{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.otp-field{position:relative}
+.otp-boxes{display:none}
+.otp-js .otp-boxes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.otp-js .otp-field input{position:absolute;inset:0;z-index:2;width:100%;height:100%;margin:0;padding:0;border:0;
+  opacity:0;color:transparent;caret-color:transparent;background:transparent;
+  font-size:16px; /* 16px or iOS zooms the page in on focus */ }
+.otp-box{height:60px;display:grid;place-items:center;border:2px solid var(--line);border-radius:13px;background:#fff;
+  font-family:'Space Mono',monospace;font-size:27px;font-weight:700;color:var(--pitch);
+  transition:border-color .18s,box-shadow .18s,transform .18s,background .18s,color .18s}
+.otp-box.is-filled{border-color:rgba(12,39,31,.35)}
+.otp-box.is-active{border-color:var(--flare);box-shadow:0 0 0 4px rgba(255,91,46,.16)}
+.otp-box.is-active:empty::after{content:"";width:2px;height:26px;background:var(--flare);animation:otpCaret 1s steps(1) infinite}
+.otp-box.is-pop{transform:translateY(-3px) scale(1.06)}
+@keyframes otpCaret{50%{opacity:0}}
+.otp-field.is-bad .otp-box{border-color:#e5484d;background:#fff3f2;color:#c42b30;text-decoration:line-through 3px;box-shadow:none}
+.otp-field.is-bad .otp-boxes{animation:otpShake .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes otpShake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.otp-field.is-locked .otp-box{background:var(--chalk);border-style:dashed}
+.otp-field.is-done{display:none}
+
+@media(max-width:480px){
+  .otp-section{padding-block:16px 40px}
+  .otp-section.container{padding-inline:14px}
+  .otp-card{padding:22px 16px 18px;border-radius:20px}
+  .otp-card h1{font-size:30px}
+  .otp-js .otp-panel{margin:16px 0 14px;border-radius:20px}
+  .otp-js .otp-boxes{gap:6px}
+  .otp-box{height:54px;font-size:24px;border-radius:11px}
+}
+html[lang="ar"] .otp-card h1{font-family:'Cairo','Barlow',system-ui,sans-serif;font-weight:800;line-height:1.3}
