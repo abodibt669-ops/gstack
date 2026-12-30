@@ -6,8 +6,14 @@
 #  Apache 2.4 syntax first, then the 2.2 form for older XAMPP builds.
 # ============================================================
 
-# Schema dumps, docs, logs and backups.
-<FilesMatch "\.(sql|md|log|bak|ini)$">
+# No folder listings: without an index page, Apache (XAMPP's default) would
+# otherwise list every file in css/, js/, fonts/, admin/ ...
+Options -Indexes
+
+# Schema dumps, docs, logs, backups and editor leftovers. A copy such as
+# verify.php~, verify.php.orig or .verify.php.swp is not run as PHP, so
+# Apache would hand out its source as plain text.
+<FilesMatch "(\.(sql|md|log|bak|ini|orig|old|swp|swo|dist|sh)|~)$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
