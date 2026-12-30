@@ -12,8 +12,12 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
     csrf_check();
     $bid = (int)($_POST['booking_id'] ?? 0);
     $stmt = $conn->prepare(
+        // Only before it starts, the same rule the page uses for showing the
+        // button. Cancelling one already played would wipe a used, paid hour
+        // off the owner's earnings.
         "UPDATE bookings SET status = 'cancelled'
-         WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'"
+         WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'
+           AND TIMESTAMP(booking_date, start_time) > NOW()"
     );
     $stmt->bind_param("ii", $bid, $_SESSION['user_id']);
     $stmt->execute();
@@ -28,6 +32,7 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
 
 $stmt = $conn->prepare(
     "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status,
+            TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
             c.name AS court_name, c.sport_type
      FROM bookings b JOIN courts c ON c.court_id = b.court_id
      WHERE b.user_id = ? ORDER BY b.booking_date DESC, b.start_time"
@@ -36,8 +41,6 @@ $stmt->bind_param("i", $_SESSION['user_id']);
 $stmt->execute();
 $bookings = $stmt->get_result();
 
-$today = (new DateTimeImmutable('today'))->format('Y-m-d');
-
 if ($bookings->num_rows === 0) {
     $body = view('my_bookings_empty.html');
 } else {
@@ -45,7 +48,9 @@ if ($bookings->num_rows === 0) {
     while ($b = $bookings->fetch_assoc()) {
         // A booking whose date has passed cannot be edited or cancelled, and
         // saying so beats offering buttons that only produce an error.
-        $isPast = $b['booking_date'] < $today;
+        // "Past" from the moment it starts, matching what edit_booking.php and
+        // the cancel above accept.
+        $isPast = (int)$b['started'] === 1;
 
         if ($b['status'] === 'confirmed' && !$isPast) {
             $actions = '<div class="row-actions">'

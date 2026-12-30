@@ -107,7 +107,9 @@ return [
     'This time slot is already booked.' => 'هذا الوقت محجوز.',
     'This court is under maintenance. Please cancel the booking instead.'
         => 'الملعب تحت الصيانة. الرجاء إلغاء الحجز بدلًا من تعديله.',
-    'Booking updated. New total: :total SAR.' => 'تم تعديل الحجز. الإجمالي الجديد: :total ر.س.',
+    'Booking moved.'            => 'تم نقل الحجز.',
+    'A paid booking can be moved but keeps its length. To change how long it is, cancel it and book again.'
+        => 'الحجز المدفوع تقدر تنقله لوقت ثاني بنفس المدة. لو تبي تغيّر المدة، ألغه واحجز من جديد.',
     'Booking not found.'        => 'الحجز غير موجود.',
 
     // --- slot validation -------------------------------------------------

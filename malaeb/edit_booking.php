@@ -9,10 +9,14 @@ $bid = (int)($_GET['id'] ?? $_POST['booking_id'] ?? 0);
 // The user_id condition is what stops one customer from editing another
 // customer's booking by changing the id in the address bar.
 $stmt = $conn->prepare(
-    "SELECT b.booking_id, b.court_id, b.booking_date, b.start_time, b.end_time,
+    // Only a paid booking that has not started yet. One that is under way or
+    // over has been used: moving it to another day would hand out the same
+    // paid hour twice.
+    "SELECT b.booking_id, b.court_id, b.booking_date, b.start_time, b.end_time, b.total_price,
             c.name AS court_name, c.price_per_hour, c.status AS court_status
      FROM bookings b JOIN courts c ON c.court_id = b.court_id
-     WHERE b.booking_id = ? AND b.user_id = ? AND b.status = 'confirmed'"
+     WHERE b.booking_id = ? AND b.user_id = ? AND b.status = 'confirmed'
+       AND TIMESTAMP(b.booking_date, b.start_time) > NOW()"
 );
 $stmt->bind_param("ii", $bid, $_SESSION['user_id']);
 $stmt->execute();
@@ -40,16 +44,33 @@ if (isPost() && $booking) {
         $error = validate_slot($date, $start, $end);
     }
 
+    // The booking is already paid for, at its current length. A longer slot
+    // would be hours nobody paid for, and a shorter one money nobody refunds,
+    // so editing moves the booking and keeps its length; changing the length
+    // means cancelling and booking again (and paying for what is booked).
+    if ($error === ''
+        && abs(slot_hours(normalize_time($start), normalize_time($end))
+               - slot_hours(substr($booking['start_time'], 0, 5), substr($booking['end_time'], 0, 5))) > 0.001) {
+        $error = __('A paid booking can be moved but keeps its length. To change how long it is, cancel it and book again.');
+    }
+
     if ($error === '') {
         $start = normalize_time($start);
         $end   = normalize_time($end);
 
         $conn->begin_transaction();
         try {
+            // Same test as booking.php: a slot someone is paying for right now
+            // (a fresh pending hold) is taken too. Ignoring those let an edit
+            // move onto a slot mid-payment, and the payer then lost it after
+            // paying.
             $chk = $conn->prepare(
                 "SELECT COUNT(*) AS n FROM bookings
-                 WHERE court_id = ? AND booking_date = ? AND status = 'confirmed'
-                   AND booking_id <> ? AND start_time < ? AND end_time > ?
+                 WHERE court_id = ? AND booking_date = ? AND booking_id <> ?
+                   AND start_time < ? AND end_time > ?
+                   AND (status = 'confirmed'
+                        OR (status = 'pending'
+                            AND created_at > NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE))
                  FOR UPDATE"
             );
             $chk->bind_param("isiss", $booking['court_id'], $date, $bid, $end, $start);
@@ -59,16 +80,18 @@ if (isPost() && $booking) {
                 $conn->rollback();
                 $error = __("This time slot is already booked.");
             } else {
-                $total = round(slot_hours($start, $end) * (float)$booking['price_per_hour'], 2);
+                // total_price is what was paid, and stays what was paid: the
+                // length is unchanged, and a later change to the court's hourly
+                // rate is not a reason to rewrite a paid amount.
                 $upd = $conn->prepare(
-                    "UPDATE bookings SET booking_date = ?, start_time = ?, end_time = ?, total_price = ?
-                     WHERE booking_id = ? AND user_id = ?"
+                    "UPDATE bookings SET booking_date = ?, start_time = ?, end_time = ?
+                     WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'"
                 );
-                $upd->bind_param("sssdii", $date, $start, $end, $total, $bid, $_SESSION['user_id']);
+                $upd->bind_param("sssii", $date, $start, $end, $bid, $_SESSION['user_id']);
                 $upd->execute();
                 $conn->commit();
 
-                flash('success', __('Booking updated. New total: :total SAR.', ['total' => number_format($total, 2)]));
+                flash('success', __('Booking moved.'));
                 redirect('my_bookings.php');
             }
         } catch (mysqli_sql_exception $e) {
