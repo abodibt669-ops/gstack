@@ -108,6 +108,8 @@ return [
     'This court is under maintenance. Please cancel the booking instead.'
         => 'الملعب تحت الصيانة. الرجاء إلغاء الحجز بدلًا من تعديله.',
     'Booking moved.'            => 'تم نقل الحجز.',
+    'You already have :count unpaid bookings waiting. Pay for one in My Bookings, or wait :minutes minutes for them to lapse, before booking another.'
+        => 'عندك :count حجوزات غير مدفوعة بالانتظار. ادفع واحد منها من حجوزاتي، أو انتظر :minutes دقيقة حتى تنتهي، قبل ما تحجز غيرها.',
     'A paid booking can be moved but keeps its length. To change how long it is, cancel it and book again.'
         => 'الحجز المدفوع تقدر تنقله لوقت ثاني بنفس المدة. لو تبي تغيّر المدة، ألغه واحجز من جديد.',
     'Booking not found.'        => 'الحجز غير موجود.',

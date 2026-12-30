@@ -85,3 +85,8 @@ unset($paymentsMissing, $baseUrl, $need);
 // A pending (unpaid) booking holds its slot for this many minutes; after
 // that the slot is free again so an abandoned payment can't lock it forever.
 define('PENDING_HOLD_MINUTES', 15);
+
+// How many unpaid holds one customer may have at once. Each hold takes its
+// slot off the market for PENDING_HOLD_MINUTES, so without a cap one account
+// could keep a whole court's day blocked by booking and never paying.
+define('MAX_PENDING_HOLDS', 3);

@@ -53,8 +53,23 @@ if (isPost() && $court) {
             );
             $chk->bind_param("isss", $courtId, $date, $end, $start);
             $chk->execute();
+            $taken = (int)$chk->get_result()->fetch_assoc()['n'] > 0;
 
-            if ((int)$chk->get_result()->fetch_assoc()['n'] > 0) {
+            // This customer's unpaid holds that are still holding a slot.
+            $mine = $conn->prepare(
+                "SELECT COUNT(*) AS n FROM bookings
+                 WHERE user_id = ? AND status = 'pending'
+                   AND created_at > NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE"
+            );
+            $mine->bind_param("i", $_SESSION['user_id']);
+            $mine->execute();
+            $holds = (int)$mine->get_result()->fetch_assoc()['n'];
+
+            if ($holds >= MAX_PENDING_HOLDS) {
+                $conn->rollback();
+                $error = __('You already have :count unpaid bookings waiting. Pay for one in My Bookings, or wait :minutes minutes for them to lapse, before booking another.',
+                            ['count' => $holds, 'minutes' => PENDING_HOLD_MINUTES]);
+            } elseif ($taken) {
                 $conn->rollback();
                 $error = __("This time slot is already booked. Please choose another time.");
             } else {
