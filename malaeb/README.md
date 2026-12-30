@@ -22,6 +22,7 @@ php tests/run_tests.php
 php tests/payment_tests.php
 php tests/i18n_tests.php
 php tests/otp_tests.php
+php tests/security_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
@@ -108,6 +109,7 @@ malaeb/
   tests/run_tests.php         # checks the template filler and the validation rules
   tests/i18n_tests.php        # every English sentence has an Arabic translation
   tests/otp_tests.php         # the phone code: right, wrong, expired, out of tries
+  tests/security_tests.php    # tripwires: CSP, CSRF, access gates, SQL, password cost, logging
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
@@ -127,6 +129,15 @@ malaeb/
   so changing the id in the address bar cannot reach someone else's booking.
 - **Phone codes** are checked on the server, stored only as hashes, die after
   10 minutes or 3 wrong tries, and are limited per account and per IP.
+- **HTTPS and headers**: on production plain HTTP goes to HTTPS, and every page
+  sends a strict Content-Security-Policy (no inline script or style anywhere),
+  HSTS and the usual anti-framing / anti-sniffing headers (`includes/http.php`).
+- **Limits** on login guessing, phone codes, new accounts per IP (5 an hour)
+  and unpaid holds per customer (3 at a time).
+- **Activity log**: sign-ins, payments and every admin/owner change, one JSON
+  line each (`includes/audit.php`).
+- **Paid bookings** can be moved but keep their length and price, and nothing
+  that has already started can be edited, cancelled or paid.
 - **Overlapping bookings** are prevented inside a transaction, so two people
   clicking at the same moment cannot both get the slot.
 
