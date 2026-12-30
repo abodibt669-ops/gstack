@@ -33,11 +33,13 @@
     RedirectMatch 404 /\.git(/|$)
 </IfModule>
 
-# Basic security headers: no framing by other sites (clickjacking),
-# no MIME sniffing, and a sensible referrer policy.
-# (Add HSTS at the host once the site is HTTPS-only.)
+# Basic security headers for the static files (css, js, fonts): no framing
+# by other sites (clickjacking), no MIME sniffing, a sensible referrer policy.
+# Pages get these plus the Content-Security-Policy, Permissions-Policy and,
+# on production over HTTPS, HSTS from includes/http.php. "set", not
+# "always set": "always" would add a second copy next to the one PHP sends.
 <IfModule mod_headers.c>
-    Header always set X-Frame-Options "SAMEORIGIN"
-    Header always set X-Content-Type-Options "nosniff"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set X-Content-Type-Options "nosniff"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>

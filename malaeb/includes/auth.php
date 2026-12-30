@@ -3,6 +3,8 @@
 
 defined('MALAEB') or exit('Direct access is not allowed.');
 
+require_once __DIR__ . '/http.php';
+
 if (session_status() === PHP_SESSION_NONE) {
     // Lock the session cookie down BEFORE the session starts, otherwise these
     // settings are ignored. HttpOnly keeps JavaScript (and therefore any XSS
@@ -11,7 +13,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure'   => request_is_https(),   // includes HTTPS ended at a proxy/CDN
         'path'     => '/',
     ]);
     session_start();

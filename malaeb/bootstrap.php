@@ -20,6 +20,11 @@ error_reporting(E_ALL);
 
 require_once __DIR__ . '/config/db.php';
 require_once __DIR__ . '/config/payments.php';
+require_once __DIR__ . '/includes/http.php';
+// Before anything is printed or a session cookie is set: plain HTTP on
+// production goes to HTTPS first, then every response gets its headers.
+force_https($isProduction);
+send_security_headers($isProduction);
 require_once __DIR__ . '/includes/i18n.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/validation.php';

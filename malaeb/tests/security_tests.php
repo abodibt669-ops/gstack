@@ -1,0 +1,122 @@
+<?php
+// ============================================================
+//  security_tests.php — tripwires for the site's security rules.
+//
+//  Run it from the malaeb folder:   php tests/security_tests.php
+//
+//  Most of these read the source rather than run it: they fail the moment
+//  a change reintroduces something the rules forbid (an inline script the
+//  Content-Security-Policy would block, a POST handler without the CSRF
+//  check, an admin page without the admin gate, SQL built from a variable),
+//  so the mistake shows up here instead of in production.
+// ============================================================
+
+define('MALAEB', true);
+require_once __DIR__ . '/../includes/http.php';
+
+$passed = 0;
+$failed = 0;
+function check(string $what, $expected, $actual): void {
+    global $passed, $failed;
+    if ($expected === $actual) { $passed++; echo "  ok   {$what}\n"; return; }
+    $failed++;
+    echo "  FAIL {$what}\n";
+    echo "         expected: " . var_export($expected, true) . "\n";
+    echo "         actual:   " . var_export($actual, true) . "\n";
+}
+
+$root = dirname(__DIR__);
+$rel  = fn(string $f) => substr($f, strlen($root) + 1);
+$pagePhp = array_merge(glob("$root/*.php"), glob("$root/admin/*.php"), glob("$root/owner/*.php"));
+$allPhp  = array_merge($pagePhp, glob("$root/includes/*.php"));
+$templates = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/templates")) as $f) {
+    if ($f->isFile() && str_ends_with($f->getFilename(), '.html')) $templates[] = $f->getPathname();
+}
+
+// ---------------------------------------------------------------
+echo "\nContent-Security-Policy\n";
+// ---------------------------------------------------------------
+check('scripts and styles may only come from this site, never inline',
+    [true, true, false],
+    [str_contains(CONTENT_SECURITY_POLICY, "script-src 'self'"),
+     str_contains(CONTENT_SECURITY_POLICY, "style-src 'self'"),
+     str_contains(CONTENT_SECURITY_POLICY, 'unsafe-')]);
+$inline = [];
+foreach (array_merge($templates, $allPhp) as $f) {
+    $src = file_get_contents($f);
+    if (preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $src)
+        || preg_match('/\sstyle\s*=\s*["\']/i', $src)
+        || preg_match('/<[a-z][^>]*\son[a-z]+\s*=\s*["\']/i', $src)) {
+        $inline[] = $rel($f);
+    }
+}
+check('no page has an inline <script>, style="" or onclick="" (the policy would block it)', [], $inline);
+
+// ---------------------------------------------------------------
+echo "\nForms and access\n";
+// ---------------------------------------------------------------
+$noCsrf = [];
+foreach ($pagePhp as $f) {
+    $src = file_get_contents($f);
+    if (preg_match('/isPost\(\)|REQUEST_METHOD/', $src) && !str_contains($src, 'csrf_check()')) $noCsrf[] = $rel($f);
+}
+check('every page that handles a POST checks the CSRF token', [], $noCsrf);
+
+$ungated = [];
+foreach (glob("$root/admin/*.php") as $f) if (!str_contains(file_get_contents($f), "requireAdmin('../')")) $ungated[] = $rel($f);
+foreach (glob("$root/owner/*.php") as $f) if (!str_contains(file_get_contents($f), "requireOwner('../')")) $ungated[] = $rel($f);
+check('every admin page requires an admin, every owner page an owner', [], $ungated);
+
+$logout = file_get_contents("$root/logout.php");
+check('logging out needs a POST with the token (a link from another site cannot do it)',
+    [true, true], [str_contains($logout, 'if (!isPost())'), str_contains($logout, 'csrf_check()')]);
+check('the nav logs out with a form, not a link',
+    false, (bool)preg_match('/<a[^>]*logout\.php/', file_get_contents("$root/includes/template.php")));
+
+// ---------------------------------------------------------------
+echo "\nSQL\n";
+// ---------------------------------------------------------------
+// query() runs a string as-is, so it may only ever see a fixed string. Values
+// go through prepare() + bind_param(); the only things spliced into SQL text
+// are our own integer constants (PENDING_HOLD_MINUTES and the like).
+$spliced = [];
+foreach ($allPhp as $f) {
+    $src = file_get_contents($f);
+    if (preg_match_all('/->(?:query|prepare)\(\s*(?:"(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')(\s*\.\s*[^;]*?)\)\s*(?:->|;)/s', $src, $m)) {
+        foreach ($m[1] as $tail) {
+            $vars = preg_match_all('/\$[a-zA-Z_]\w*/', $tail, $v) ? array_unique($v[0]) : [];
+            // $scope in owner/dashboard.php is one of two fixed strings.
+            $vars = array_diff($vars, ['$scope', '$isAdmin', '$forUpdate']);
+            if ($vars) $spliced[] = $rel($f) . ': ' . implode(',', $vars);
+        }
+    }
+    if (preg_match('/->query\(\s*\$/', $src)) $spliced[] = $rel($f) . ': query($variable)';
+}
+check('no SQL is built by splicing in a variable', [], $spliced);
+
+// ---------------------------------------------------------------
+echo "\nHTTPS detection (includes/http.php)\n";
+// ---------------------------------------------------------------
+$cases = [
+    'plain http'                  => [[], false],
+    'HTTPS=on'                    => [['HTTPS' => 'on'], true],
+    'HTTPS=off (IIS says off)'    => [['HTTPS' => 'off'], false],
+    'port 443'                    => [['SERVER_PORT' => '443'], true],
+    'TLS ended at a proxy or CDN' => [['HTTP_X_FORWARDED_PROTO' => 'https'], true],
+];
+$got = [];
+foreach ($cases as $name => [$server, $want]) {
+    $saved = $_SERVER;
+    unset($_SERVER['HTTPS'], $_SERVER['SERVER_PORT'], $_SERVER['HTTP_X_FORWARDED_PROTO']);
+    $_SERVER = array_merge($_SERVER, $server);
+    $got[$name] = request_is_https();
+    $_SERVER = $saved;
+}
+check('HTTPS is recognised directly and behind a proxy, and plain HTTP is not',
+    array_map(fn($c) => $c[1], $cases), $got);
+
+// ---------------------------------------------------------------
+echo "\n" . str_repeat('-', 46) . "\n";
+echo "{$passed} passed, {$failed} failed\n";
+exit($failed === 0 ? 0 : 1);

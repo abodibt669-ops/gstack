@@ -18,6 +18,8 @@
 
 defined('MALAEB') or exit('Direct access is not allowed.');
 
+require_once __DIR__ . '/http.php';
+
 const SUPPORTED_LANGS = ['ar', 'en'];
 const DEFAULT_LANG    = 'ar';
 const LANG_COOKIE     = 'wagti_lang';
@@ -41,7 +43,7 @@ function current_lang(): string {
                 'path'     => '/',
                 'samesite' => 'Lax',
                 'httponly' => true,
-                'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+                'secure'   => request_is_https(),
             ]);
         }
         return $lang = $pick;
