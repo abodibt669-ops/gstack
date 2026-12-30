@@ -18,6 +18,15 @@ $DB_NAME = getenv('MALAEB_DB_NAME') ?: 'malaeb_db';
 // Make mysqli raise exceptions instead of quietly returning false. Without this
 // a failed INSERT looks exactly like a successful one, and the customer is told
 // their booking is confirmed when nothing was saved.
+// The XAMPP defaults (root, no password) are fine on your own machine and
+// dangerous anywhere else: root can drop every database on the server, and
+// any bug that leaks a query would be running with that power. On production
+// say so loudly in the log every time, so it does not go unnoticed.
+if (getenv('MALAEB_ENV') === 'production' && ($DB_USER === 'root' || $DB_PASS === '')) {
+    error_log('Wagti: the production database login is ' . ($DB_USER === 'root' ? 'root' : 'passwordless')
+              . '. Use a dedicated user with a strong password (SERVER_SETUP.md, section 2).');
+}
+
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 try {

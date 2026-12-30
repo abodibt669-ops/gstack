@@ -8,6 +8,15 @@ registration fails with a fatal error, and without curl live payments fail.
 ## 2. Database
 - **Real server:** import **`schema.sql`** — tables only, no accounts, never drops anything.
   Create (or pick) the database first and import into it; the file does not create or select one.
+- **A database user for the site with only the rights it uses**, never root. The site reads and
+  writes rows and nothing else; it never creates, alters or drops tables (migrations are run by
+  you, as an admin user). On production the log warns on every request if the site connects as
+  root or without a password.
+  ```sql
+  CREATE USER 'wagti'@'localhost' IDENTIFIED BY 'a-long-random-password';
+  GRANT SELECT, INSERT, UPDATE, DELETE ON malaeb_db.* TO 'wagti'@'localhost';
+  ```
+  Keep MySQL/MariaDB listening on localhost only (`bind-address = 127.0.0.1`), not the internet.
 - **Your machine only:** `database.sql` — drops everything and loads demo accounts with public
   passwords (admin123 / pass1234). Never import it on the real server.
 - **A database created before login throttling:** run `migrations/001_login_attempts.sql` once.
