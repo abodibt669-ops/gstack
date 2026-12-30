@@ -11,6 +11,8 @@ registration fails with a fatal error, and without curl live payments fail.
 - **Your machine only:** `database.sql` — drops everything and loads demo accounts with public
   passwords (admin123 / pass1234). Never import it on the real server.
 - **A database created before login throttling:** run `migrations/001_login_attempts.sql` once.
+- **A database created before sign-ups were rate-limited:** run `migrations/003_signup_ip.sql`.
+  Safe to re-run. Until it has run, the sign-up limit is skipped (and logged).
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -56,6 +58,9 @@ Within any 15 minutes, logins are refused for 15 minutes after:
   guessing a customer's password cannot lock the customer out on their own device;
 - 20 failures from one IP, whichever emails they tried;
 - 50 failures for one email across all IPs together (guessing spread over many addresses).
+
+Also limited: 5 new accounts an hour from one IP (sign-up), and 3 unpaid bookings at a time
+per customer (each one holds its slot for 15 minutes).
 
 A successful login clears that email's failures. If the site sits behind a proxy/CDN (e.g.
 Cloudflare), configure Apache `mod_remoteip` so the real visitor IP is used — otherwise every

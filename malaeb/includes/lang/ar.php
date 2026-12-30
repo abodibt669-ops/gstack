@@ -108,6 +108,8 @@ return [
     'This court is under maintenance. Please cancel the booking instead.'
         => 'الملعب تحت الصيانة. الرجاء إلغاء الحجز بدلًا من تعديله.',
     'Booking moved.'            => 'تم نقل الحجز.',
+    'Too many new accounts from this connection. Please try again in an hour.'
+        => 'تم إنشاء حسابات كثيرة من هذا الاتصال. حاول مرة ثانية بعد ساعة.',
     'You were signed out after a while without activity. Please log in again.'
         => 'تم تسجيل خروجك بعد فترة بدون نشاط. سجّل دخولك مرة ثانية.',
     'You already have :count unpaid bookings waiting. Pay for one in My Bookings, or wait :minutes minutes for them to lapse, before booking another.'

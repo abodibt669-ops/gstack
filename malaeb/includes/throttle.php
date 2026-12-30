@@ -1,6 +1,7 @@
 <?php
 // ============================================================
-//  includes/throttle.php — slow down password guessing on login.php.
+//  includes/throttle.php — slow down password guessing on login.php, and
+//  limit how many accounts one connection can create (bottom of the file).
 //
 //  Every failed login is recorded (email + IP). Inside the last
 //  LOGIN_LOCK_MINUTES, further logins are refused without even checking the
@@ -93,4 +94,40 @@ function login_succeeded(mysqli $conn, string $email): void {
     } catch (mysqli_sql_exception $e) {
         error_log('Wagti: could not clear login attempts (' . $e->getMessage() . ')');
     }
+}
+
+// ---------------------------------------------------------------
+//  Sign-ups. Accounts are free to make, and every account may hold unpaid
+//  bookings (MAX_PENDING_HOLDS) and, with the phone step on, costs a text
+//  message, so one connection may create only SIGNUPS_PER_HOUR_IP an hour.
+//  High enough for a family or a café sharing a connection, low enough
+//  that a script cannot mint accounts by the hundred.
+// ---------------------------------------------------------------
+const SIGNUPS_PER_HOUR_IP = 5;
+
+// True once migrations/003_signup_ip.sql has added users.created_ip.
+function signup_ip_ready(mysqli $conn): bool {
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try {
+        $ready = (int)$conn->query(
+            "SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'created_ip'"
+        )->fetch_assoc()['n'] === 1;
+    } catch (mysqli_sql_exception $e) {
+        $ready = false;
+    }
+    if (!$ready) error_log('Wagti: sign-up limit skipped until migrations/003_signup_ip.sql is run.');
+    return $ready;
+}
+
+function signups_blocked(mysqli $conn): bool {
+    if (!signup_ip_ready($conn)) return false;
+    $ip = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
+    $stmt = $conn->prepare(
+        "SELECT COUNT(*) AS n FROM users WHERE created_ip = ? AND created_at > NOW() - INTERVAL 1 HOUR"
+    );
+    $stmt->bind_param("s", $ip);
+    $stmt->execute();
+    return (int)$stmt->get_result()->fetch_assoc()['n'] >= SIGNUPS_PER_HOUR_IP;
 }

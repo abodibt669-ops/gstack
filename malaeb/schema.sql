@@ -22,7 +22,12 @@ CREATE TABLE IF NOT EXISTS users (
     -- cannot log in past verify.php. Accounts made with tools/create_user.php
     -- are set at creation, since whoever runs that is already trusted.
     phone_verified_at TIMESTAMP NULL DEFAULT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    -- The IP a self-service sign-up came from (NULL for accounts made with
+    -- tools/create_user.php). Used to limit how many accounts one connection
+    -- can create (register.php) and when looking into abuse.
+    created_ip VARCHAR(45) NULL DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_created_ip (created_ip, created_at)
 );
 
 CREATE TABLE IF NOT EXISTS courts (

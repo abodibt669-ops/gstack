@@ -2,6 +2,7 @@
 // register.php — REGISTER (logic). Fills templates/register.html.
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/includes/otp.php';
+require_once __DIR__ . '/includes/throttle.php';
 
 $error = '';
 $name = $email = $phone = '';
@@ -27,10 +28,20 @@ if (isPost()) {
         // bcrypt only reads the first 72 bytes; a huge password is just a way
         // to make the server do pointless work.
         $error = __("Password is too long.");
+    } elseif (signups_blocked($conn)) {
+        $error = __('Too many new accounts from this connection. Please try again in an hour.');
+        audit('account.signup_blocked');
     } else {
         $hash = password_hash($pass, PASSWORD_DEFAULT);
-        $ins = $conn->prepare("INSERT INTO users (full_name, email, password, phone) VALUES (?, ?, ?, ?)");
-        $ins->bind_param("ssss", $name, $email, $hash, $phone);
+        if (signup_ip_ready($conn)) {
+            // Recorded so the per-connection sign-up limit can count it.
+            $ip  = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
+            $ins = $conn->prepare("INSERT INTO users (full_name, email, password, phone, created_ip) VALUES (?, ?, ?, ?, ?)");
+            $ins->bind_param("sssss", $name, $email, $hash, $phone, $ip);
+        } else {
+            $ins = $conn->prepare("INSERT INTO users (full_name, email, password, phone) VALUES (?, ?, ?, ?)");
+            $ins->bind_param("ssss", $name, $email, $hash, $phone);
+        }
 
         try {
             // Let the UNIQUE index on email decide, instead of checking first
