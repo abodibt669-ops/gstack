@@ -108,6 +108,10 @@ return [
     'This court is under maintenance. Please cancel the booking instead.'
         => 'الملعب تحت الصيانة. الرجاء إلغاء الحجز بدلًا من تعديله.',
     'Booking moved.'            => 'تم نقل الحجز.',
+    'The time for this booking has passed, so it can no longer be paid. It has been cancelled.'
+        => 'وقت هذا الحجز فات، فما يمكن دفعه الحين. تم إلغاؤه.',
+    'Your hold on this time ran out after :minutes minutes without payment, so the booking was cancelled and nothing was charged. Book the time again if it is still free.'
+        => 'انتهت مدة حجزك المؤقت بعد :minutes دقيقة بدون دفع، فتم إلغاء الحجز وما انخصم منك شي. احجز الوقت من جديد إذا كان لسا متاح.',
     'Too many new accounts from this connection. Please try again in an hour.'
         => 'تم إنشاء حسابات كثيرة من هذا الاتصال. حاول مرة ثانية بعد ساعة.',
     'You were signed out after a while without activity. Please log in again.'

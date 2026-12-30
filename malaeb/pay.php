@@ -9,8 +9,10 @@ requireLogin();
 $bookingId = (int)($_GET['booking_id'] ?? 0);
 
 $stmt = $conn->prepare(
-    "SELECT b.booking_id, b.total_price, b.status,
+    "SELECT b.booking_id, b.court_id, b.total_price, b.status,
             b.booking_date, b.start_time, b.end_time,
+            TIMESTAMP(b.booking_date, b.start_time) <= NOW()                    AS started,
+            b.created_at <= NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE AS lapsed,
             c.name AS court_name, c.sport_type
      FROM bookings b JOIN courts c ON c.court_id = b.court_id
      WHERE b.booking_id = ? AND b.user_id = ?"
@@ -36,6 +38,25 @@ if ($b['status'] !== 'pending') {
 // plainly instead of showing a checkout that could never succeed.
 if (!PAYMENTS_AVAILABLE) {
     flash('error', __('Online payment is temporarily unavailable. Please try again later.'));
+    redirect('my_bookings.php');
+}
+
+// A pending booking holds its slot for PENDING_HOLD_MINUTES. Once that has
+// passed, the slot was released and someone else may have booked it, so a
+// payment started now could be for a slot that is no longer this customer's
+// (paid, then cancelled, then a refund). The lapsed booking is cancelled
+// instead and the customer books again. Not renewed: renewing would let
+// anyone keep a slot held for ever by reopening this page every 15 minutes.
+// A booking whose time has already come is cancelled the same way.
+if ((int)$b['lapsed'] === 1 || (int)$b['started'] === 1) {
+    $gone = $conn->prepare("UPDATE bookings SET status = 'cancelled' WHERE booking_id = ? AND user_id = ? AND status = 'pending'");
+    $gone->bind_param("ii", $b['booking_id'], $_SESSION['user_id']);
+    $gone->execute();
+    audit('booking.unpaid_hold_expired', ['booking' => (int)$b['booking_id']]);
+    flash('error', (int)$b['started'] === 1
+        ? __('The time for this booking has passed, so it can no longer be paid. It has been cancelled.')
+        : __('Your hold on this time ran out after :minutes minutes without payment, so the booking was cancelled and nothing was charged. Book the time again if it is still free.',
+             ['minutes' => PENDING_HOLD_MINUTES]));
     redirect('my_bookings.php');
 }
 
