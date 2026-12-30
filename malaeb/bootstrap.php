@@ -11,6 +11,14 @@
 
 define('MALAEB', true);
 
+// The code uses PHP 8.1 features. On anything older the visitor would get a
+// cryptic parse error, so say what is wrong instead. (8.3+ is what to run:
+// see SERVER_SETUP.md section 1.)
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    exit('Wagti needs PHP 8.1 or newer (8.3+ recommended). This server runs PHP ' . PHP_VERSION . '.');
+}
+
 // Show mistakes on a development machine, never to a visitor on a real host.
 // Set MALAEB_ENV=production on the server and errors go to the log only.
 // Even without it, details are shown only to a browser on this same machine

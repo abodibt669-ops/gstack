@@ -1,7 +1,10 @@
 # Wagti — server setup (read before going live)
 
 ## 1. PHP
-PHP 8.x with the **mysqli**, **mbstring** and **curl** extensions. XAMPP ships all three.
+**PHP 8.3 or newer**, kept updated with your host's security releases. The code needs at least
+8.1 to run, but 8.1 no longer gets security fixes and 8.2 stops getting them at the end of
+2026; on those the site works and stays exposed to whatever PHP bugs are found next.
+Extensions: **mysqli**, **mbstring** and **curl**. XAMPP ships all three.
 On a Linux host install them (e.g. `php-mysql php-mbstring php-curl`): without mbstring
 registration fails with a fatal error, and without curl live payments fail.
 
