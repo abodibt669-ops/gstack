@@ -112,6 +112,7 @@ $hash = password_hash($pass, PASSWORD_DEFAULT, PASSWORD_OPTIONS);
 $ins = $conn->prepare("INSERT INTO users (full_name, email, password, phone, role) VALUES (?, ?, ?, ?, ?)");
 $ins->bind_param("sssss", $name, $email, $hash, $phone, $role);
 $ins->execute();
+$newId = (int)$ins->insert_id;   // a plain variable: bind_param takes it by reference
 
 // Whoever runs this tool is already trusted with the server, so the account
 // does not go through the phone code step. Done as a separate statement so the
@@ -119,13 +120,13 @@ $ins->execute();
 // nothing to mark, and the code step is off there anyway).
 try {
     $ver = $conn->prepare("UPDATE users SET phone_verified_at = NOW() WHERE user_id = ?");
-    $ver->bind_param("i", $ins->insert_id);
+    $ver->bind_param("i", $newId);
     $ver->execute();
 } catch (mysqli_sql_exception $e) {
     if ($e->getCode() !== 1054) throw $e;   // 1054 = unknown column
 }
 
-fwrite(STDOUT, "\nCreated {$role}: {$name} <{$email}> (user_id {$ins->insert_id})\n");
+fwrite(STDOUT, "\nCreated {$role}: {$name} <{$email}> (user_id {$newId})\n");
 if ($generated) {
     fwrite(STDOUT, "Generated password (shown once — save it now): {$pass}\n");
 }
