@@ -80,6 +80,12 @@ check('a used or replaced code is refused', 'none', otp_judge(code_row(['used_at
 check('no code at all is refused', 'none', otp_judge(null, '482913')['result']);
 check("another account's code does not work for this one",
     'wrong', otp_judge(code_row(['user_id' => 8]), '482913')['result']);
+check('a sign-up code does not work as a password-reset code',
+    'wrong', otp_judge(code_row(['purpose' => 'reset']), '482913')['result']);
+check('and a reset code does not work as a sign-up code',
+    'wrong', otp_judge(code_row(['code_hash' => otp_hash(7, '482913', 'reset')]), '482913')['result']);
+check('a reset code checked as a reset code passes',
+    'ok', otp_judge(code_row(['purpose' => 'reset', 'code_hash' => otp_hash(7, '482913', 'reset')]), '482913')['result']);
 check('five digits is a slip, not a guess: no try is used up',
     ['result' => 'malformed', 'tries_left' => 3], otp_judge(code_row(), '48291'));
 

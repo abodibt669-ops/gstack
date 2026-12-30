@@ -261,6 +261,8 @@ return [
     'Your Wagti code is :code. It expires in :minutes minutes. Never share it with anyone.'
         => 'رمزك في وقتي هو :code. ينتهي خلال :minutes دقائق. لا تعطيه لأي أحد.',
     'New code sent.'            => 'أرسلنا رمزًا جديدًا.',
+    'Your Wagti password reset code is :code. It expires in :minutes minutes. If you did not ask for it, ignore this message and never share the code.'
+        => 'رمز استعادة كلمة المرور في وقتي هو :code. ينتهي خلال :minutes دقائق. إذا ما طلبته، تجاهل الرسالة ولا تعطي الرمز لأي أحد.',
     'Please wait :seconds seconds before asking for another code.'
         => 'انتظر :seconds ثانية قبل ما تطلب رمزًا ثانيًا.',
     'Too many codes sent. Please try again in an hour.'

@@ -148,6 +148,9 @@ CREATE TABLE login_attempts (
 CREATE TABLE phone_codes (
     code_id    INT AUTO_INCREMENT PRIMARY KEY,
     user_id    INT NOT NULL,
+    -- What the code is for. A sign-up code never works for a password reset,
+    -- or the reverse (see OTP_PURPOSES in includes/otp.php).
+    purpose    ENUM('signup','reset') NOT NULL DEFAULT 'signup',
     phone      VARCHAR(20) NOT NULL,
     ip         VARCHAR(45) NOT NULL,
     code_hash  CHAR(64)    NOT NULL,
@@ -155,7 +158,7 @@ CREATE TABLE phone_codes (
     created_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at DATETIME    NOT NULL,
     used_at    TIMESTAMP   NULL DEFAULT NULL,
-    INDEX idx_user (user_id, code_id),
+    INDEX idx_user_purpose (user_id, purpose, code_id),
     INDEX idx_ip_time (ip, created_at),
     CONSTRAINT fk_code_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );

@@ -76,9 +76,17 @@ function otp_new_code(): string {
 // values. A six-digit code could be recovered from its hash by anyone holding
 // a copy of the database, which is why the real protection is that a code is
 // worth nothing after OTP_TTL_MINUTES and OTP_MAX_TRIES wrong guesses.
-function otp_hash(int $userId, string $code): string {
-    return hash('sha256', $userId . ':' . $code);
+// The purpose is mixed in too, so a sign-up code can never pass for a
+// password-reset code (or the reverse) even if the two ever met in one check.
+function otp_hash(int $userId, string $code, string $purpose = 'signup'): string {
+    return hash('sha256', $purpose . ':' . $userId . ':' . $code);
 }
+
+// What a code is for. Each kind lives separately: its own latest code, its
+// own resend wait, and a new one retires only earlier codes of its kind.
+// (The hourly send limits count every kind together: they are about texts
+// sent, whatever for.)
+const OTP_PURPOSES = ['signup', 'reset'];
 
 // 0551112222 -> 05• ••• ••22. Enough for the customer to recognise their own
 // number, not enough to read someone else's off a shoulder or a screenshot.
@@ -110,7 +118,7 @@ function otp_judge(?array $row, string $entered): array {
     if (!$row || $row['used_at'] !== null) return ['result' => 'none', 'tries_left' => 0];
     if ($left === 0)                       return ['result' => 'spent', 'tries_left' => 0];
     if ((int)$row['is_expired'] === 1)     return ['result' => 'expired', 'tries_left' => $left];
-    if (hash_equals($row['code_hash'], otp_hash((int)$row['user_id'], $entered))) {
+    if (hash_equals($row['code_hash'], otp_hash((int)$row['user_id'], $entered, $row['purpose'] ?? 'signup'))) {
         return ['result' => 'ok', 'tries_left' => $left];
     }
     return ['result' => 'wrong', 'tries_left' => $left - 1];
@@ -136,15 +144,16 @@ function otp_ready(mysqli $conn): bool {
                (SELECT COUNT(*) FROM information_schema.COLUMNS
                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
                    AND COLUMN_NAME = 'phone_verified_at')
-             + (SELECT COUNT(*) FROM information_schema.TABLES
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'phone_codes') AS n"
+             + (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'phone_codes'
+                   AND COLUMN_NAME = 'purpose') AS n"
         )->fetch_assoc();
         $ready = (int)$row['n'] === 2;
     } catch (mysqli_sql_exception $e) {
         $ready = false;
     }
     if (!$ready) {
-        error_log('Wagti: phone verification skipped until migrations/002_phone_verification.sql is run.');
+        error_log('Wagti: phone codes are off until migrations/002_phone_verification.sql and 004_password_reset.sql are run.');
     }
     return $ready;
 }
@@ -165,23 +174,24 @@ function otp_needs_verification(mysqli $conn, int $userId): bool {
 
 // The customer's most recent code, with its age worked out by the database
 // so the clock that wrote created_at is the same one that reads it.
-function otp_latest(mysqli $conn, int $userId, bool $forUpdate = false): ?array {
+function otp_latest(mysqli $conn, int $userId, bool $forUpdate = false, string $purpose = 'signup'): ?array {
     $stmt = $conn->prepare(
-        "SELECT code_id, user_id, code_hash, attempts, used_at,
+        "SELECT code_id, user_id, purpose, code_hash, attempts, used_at,
                 expires_at <= NOW()                      AS is_expired,
                 TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age
-         FROM phone_codes WHERE user_id = ?
+         FROM phone_codes WHERE user_id = ? AND purpose = ?
          ORDER BY code_id DESC LIMIT 1" . ($forUpdate ? " FOR UPDATE" : "")
     );
-    $stmt->bind_param("i", $userId);
+    $stmt->bind_param("is", $userId, $purpose);
     $stmt->execute();
     return $stmt->get_result()->fetch_assoc() ?: null;
 }
 
 // Send a fresh code, unless a limit says not yet.
 // Returns ['ok' => bool, 'reason' => null|'cooldown'|'limit'|'send_failed', 'wait' => seconds].
-function otp_send(mysqli $conn, int $userId, string $phone): array {
-    $wait = otp_resend_wait(otp_latest($conn, $userId));
+function otp_send(mysqli $conn, int $userId, string $phone, string $purpose = 'signup'): array {
+    if (!in_array($purpose, OTP_PURPOSES, true)) throw new InvalidArgumentException("unknown code purpose $purpose");
+    $wait = otp_resend_wait(otp_latest($conn, $userId, false, $purpose));
     if ($wait > 0) return ['ok' => false, 'reason' => 'cooldown', 'wait' => $wait];
 
     $ip   = substr($_SERVER['REMOTE_ADDR'] ?? 'unknown', 0, 45);
@@ -199,19 +209,20 @@ function otp_send(mysqli $conn, int $userId, string $phone): array {
     }
 
     $code = otp_new_code();
-    $hash = otp_hash($userId, $code);
+    $hash = otp_hash($userId, $code, $purpose);
 
-    // One live code per customer: a new one retires whatever came before, so
-    // an old code read off a lost phone stops working the moment it is replaced.
-    $old = $conn->prepare("UPDATE phone_codes SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL");
-    $old->bind_param("i", $userId);
+    // One live code per customer and purpose: a new one retires whatever came
+    // before, so an old code read off a lost phone stops working the moment it
+    // is replaced.
+    $old = $conn->prepare("UPDATE phone_codes SET used_at = NOW() WHERE user_id = ? AND purpose = ? AND used_at IS NULL");
+    $old->bind_param("is", $userId, $purpose);
     $old->execute();
 
     $ins = $conn->prepare(
-        "INSERT INTO phone_codes (user_id, phone, ip, code_hash, expires_at)
-         VALUES (?, ?, ?, ?, NOW() + INTERVAL " . OTP_TTL_MINUTES . " MINUTE)"
+        "INSERT INTO phone_codes (user_id, purpose, phone, ip, code_hash, expires_at)
+         VALUES (?, ?, ?, ?, ?, NOW() + INTERVAL " . OTP_TTL_MINUTES . " MINUTE)"
     );
-    $ins->bind_param("isss", $userId, $phone, $ip, $hash);
+    $ins->bind_param("issss", $userId, $purpose, $phone, $ip, $hash);
     $ins->execute();
     $codeId = $ins->insert_id;
 
@@ -219,8 +230,11 @@ function otp_send(mysqli $conn, int $userId, string $phone): array {
     // code itself); a day of history is plenty for looking into abuse.
     $conn->query("DELETE FROM phone_codes WHERE created_at < NOW() - INTERVAL 1 DAY");
 
-    $text = __('Your Wagti code is :code. It expires in :minutes minutes. Never share it with anyone.',
-               ['code' => $code, 'minutes' => OTP_TTL_MINUTES]);
+    $text = $purpose === 'reset'
+        ? __('Your Wagti password reset code is :code. It expires in :minutes minutes. If you did not ask for it, ignore this message and never share the code.',
+             ['code' => $code, 'minutes' => OTP_TTL_MINUTES])
+        : __('Your Wagti code is :code. It expires in :minutes minutes. Never share it with anyone.',
+             ['code' => $code, 'minutes' => OTP_TTL_MINUTES]);
     if (!sms_send($phone, $text, $code)) {
         // Nobody received it, so nobody should be able to use it.
         $dead = $conn->prepare("UPDATE phone_codes SET used_at = NOW() WHERE code_id = ?");
@@ -233,10 +247,12 @@ function otp_send(mysqli $conn, int $userId, string $phone): array {
 
 // Check what the customer typed. Locks their latest code row while it does,
 // so two requests racing with guesses cannot both use the same last try.
-function otp_verify(mysqli $conn, int $userId, string $entered): array {
+// Only codes of the given purpose are looked at: a sign-up code typed into
+// the reset screen is simply "no match", and the reverse.
+function otp_verify(mysqli $conn, int $userId, string $entered, string $purpose = 'signup'): array {
     $conn->begin_transaction();
     try {
-        $row     = otp_latest($conn, $userId, true);
+        $row     = otp_latest($conn, $userId, true, $purpose);
         $verdict = otp_judge($row, $entered);
 
         if ($verdict['result'] === 'wrong') {
@@ -247,7 +263,8 @@ function otp_verify(mysqli $conn, int $userId, string $entered): array {
             $up = $conn->prepare("UPDATE phone_codes SET used_at = NOW() WHERE code_id = ?");
             $up->bind_param("i", $row['code_id']);
             $up->execute();
-            $me = $conn->prepare("UPDATE users SET phone_verified_at = NOW() WHERE user_id = ?");
+            // Either kind of code proves the phone is theirs.
+            $me = $conn->prepare("UPDATE users SET phone_verified_at = COALESCE(phone_verified_at, NOW()) WHERE user_id = ?");
             $me->bind_param("i", $userId);
             $me->execute();
         }
