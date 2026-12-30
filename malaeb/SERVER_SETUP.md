@@ -25,6 +25,9 @@ registration fails with a fatal error, and without curl live payments fail.
 - **A database created before login throttling:** run `migrations/001_login_attempts.sql` once.
 - **A database created before sign-ups were rate-limited:** run `migrations/003_signup_ip.sql`.
   Safe to re-run. Until it has run, the sign-up limit is skipped (and logged).
+- **A database created before the forgotten-password flow:** run `migrations/004_password_reset.sql`.
+  Safe to re-run. Until it has run, phone codes (sign-up and reset) stay off and a password
+  change does not sign out other sessions; the log says so.
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -87,3 +90,12 @@ and is refused on production, because a code shown on the page proves nothing.
 Limits: 10 minutes and 3 tries per code, 30 seconds between codes, 5 codes an hour per account,
 20 an hour per IP (texts cost money per message). The per-IP limit needs the real visitor IP,
 the same `mod_remoteip` note as above.
+
+## 8. Forgotten passwords
+`forgot.php` resets a password with a 6-digit code texted to the account's phone, so it needs
+the same SMS sender as the sign-up code step and is off (it says so) until one is connected.
+It answers the same way whether or not an email has an account. Reset codes are separate from
+sign-up codes and have the same limits. Saving the new password ends every other sign-in of the
+account. Admin accounts are never reset by text message (whoever took over the admin's number
+would own the site): reset them on the server with `php tools/set_password.php <email>`.
+

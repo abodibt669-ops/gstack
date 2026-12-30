@@ -23,6 +23,7 @@ php tests/payment_tests.php
 php tests/i18n_tests.php
 php tests/otp_tests.php
 php tests/security_tests.php
+php tests/reset_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
@@ -41,6 +42,19 @@ after 30 seconds, up to 5 an hour per account and 20 an hour per IP.
 `WAGTI_SMS_MODE=off` turns the step off. On a production server the simulated
 sender never runs, so the step stays off there until a real sender is added in
 `includes/sms.php`.
+
+## Forgot your password?
+The login page links to `forgot.php`: the customer types their email, gets a
+6-digit code by text message on the phone number of that account, types it on
+the same animated code screen as sign-up, and chooses a new password. Saving
+it signs them in and signs out every other device on the account.
+
+The screens say exactly the same thing whether or not the email has an
+account, so the page cannot be used to find out who is a customer. Reset
+codes and sign-up codes are separate (one never works for the other), and the
+same limits apply: 10 minutes, 3 tries, 30 seconds between codes. Admin
+accounts are never reset by text message; on the server, run
+`php tools/set_password.php admin@example.com`.
 
 ## Arabic / English
 The whole site is bilingual. The switch in the top bar (العربية / English)
@@ -110,6 +124,8 @@ malaeb/
   tests/i18n_tests.php        # every English sentence has an Arabic translation
   tests/otp_tests.php         # the phone code: right, wrong, expired, out of tries
   tests/security_tests.php    # tripwires: CSP, CSRF, access gates, SQL, password cost, logging
+  tests/reset_tests.php       # forgotten password: same answers for strangers, codes kept apart
+  forgot.php  reset_code.php  reset_password.php  includes/password_reset.php   # forgot password
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
