@@ -55,7 +55,8 @@ if (isPost()) {
 }
 
 $content = view('login.html', [
-    'alerts' => $error ? alert_error($error) : '',
+    // Queued messages too, e.g. "you were signed out" after the session timed out.
+    'alerts' => raw(take_flash()->html . ($error ? alert_error($error)->html : '')),
     'email'  => $email,
     'csrf'   => csrf_field(),
 ]);

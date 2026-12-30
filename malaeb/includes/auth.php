@@ -5,6 +5,12 @@ defined('MALAEB') or exit('Direct access is not allowed.');
 
 require_once __DIR__ . '/http.php';
 
+// A signed-in session ends after this long without a request, and after
+// this long in total however busy it is, so a session left open on a shared
+// or lost phone, or a stolen cookie, stops working on its own.
+const SESSION_IDLE_MINUTES = 60;
+const SESSION_MAX_HOURS    = 12;
+
 if (session_status() === PHP_SESSION_NONE) {
     // Lock the session cookie down BEFORE the session starts, otherwise these
     // settings are ignored. HttpOnly keeps JavaScript (and therefore any XSS
@@ -16,7 +22,29 @@ if (session_status() === PHP_SESSION_NONE) {
         'secure'   => request_is_https(),   // includes HTTPS ended at a proxy/CDN
         'path'     => '/',
     ]);
+    // Strict mode: refuse a session id this server never issued, instead of
+    // adopting it. Without it, someone who plants an id of their choosing in
+    // a victim's browser knows the victim's session id in advance.
+    // use_only_cookies: never take the id from the URL, where it would leak
+    // through links, logs and the Referer header.
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.use_trans_sid', '0');
+    // Keep the server-side file at least as long as the idle limit allows.
+    ini_set('session.gc_maxlifetime', (string)(SESSION_IDLE_MINUTES * 60));
     session_start();
+
+    $now = time();
+    if (isset($_SESSION['user_id'])) {
+        $idle = $now - (int)($_SESSION['seen_at'] ?? $now);
+        $age  = $now - (int)($_SESSION['signed_in_at'] ?? $now);
+        if ($idle > SESSION_IDLE_MINUTES * 60 || $age > SESSION_MAX_HOURS * 3600) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+            flash('error', __('You were signed out after a while without activity. Please log in again.'));
+        }
+    }
+    $_SESSION['seen_at'] = $now;
 }
 
 function isLoggedIn(): bool {
@@ -44,6 +72,7 @@ function loginUser(array $user): void {
     $_SESSION['user_id']   = (int)$user['user_id'];
     $_SESSION['full_name'] = $user['full_name'];
     $_SESSION['role']      = $user['role'];
+    $_SESSION['signed_in_at'] = time();
 }
 
 // Where each role lands after logging in.
