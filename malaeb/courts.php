@@ -59,6 +59,9 @@ if ($courts->num_rows === 0) {
 }
 
 $content = view('courts.html', [
+    // Where customers land after signing in, confirming their number or
+    // resetting a password, so the message about it shows here.
+    'alerts'        => take_flash(),
     'sport_options' => raw($sportOptions),
     'max_price'     => $maxPrice,
     'cards'         => raw($cards),
