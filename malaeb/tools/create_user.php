@@ -108,7 +108,7 @@ if ($pass === '') {
 }
 if (strlen($pass) < 12) fail('the password must be at least 12 characters.');
 
-$hash = password_hash($pass, PASSWORD_DEFAULT);
+$hash = password_hash($pass, PASSWORD_DEFAULT, PASSWORD_OPTIONS);
 $ins = $conn->prepare("INSERT INTO users (full_name, email, password, phone, role) VALUES (?, ?, ?, ?, ?)");
 $ins->bind_param("sssss", $name, $email, $hash, $phone, $role);
 $ins->execute();

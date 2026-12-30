@@ -20,6 +20,12 @@ const COURT_STATUSES = ['available' => 'Available', 'maintenance' => 'Maintenanc
 const MAX_BOOKING_DAYS_AHEAD = 90;
 const MAX_BOOKING_HOURS = 8;
 
+// bcrypt work factor for every stored password. Set here rather than left to
+// PASSWORD_DEFAULT's own: PHP 8.3 and older use cost 10, below today's
+// recommendation, and on those versions the re-hash at login would have
+// quietly lowered cost-12 hashes to 10. 12 is PHP 8.4's default (~60 ms).
+const PASSWORD_OPTIONS = ['cost' => 12];
+
 // Read a form/query field as a trimmed string without tripping PHP's
 // "undefined array key" warning when a field is missing entirely.
 function input(array $source, string $key): string {

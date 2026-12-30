@@ -23,11 +23,21 @@ if (isPost()) {
         $stmt->execute();
         $user = $stmt->get_result()->fetch_assoc();
 
+        // No account with that email: still do one bcrypt, the same work a
+        // real check does. Skipping it answered ~20x faster for unknown
+        // emails, so timing the replies told anyone which emails have an
+        // account, despite the identical message below.
+        // (password_hash runs one bcrypt at our cost, the same work as
+        // verifying a password stored at that cost.)
+        if (!$user) {
+            password_hash($pass, PASSWORD_DEFAULT, PASSWORD_OPTIONS);
+        }
+
         if ($user && password_verify($pass, $user['password'])) {
             // The stored hash may have been made with older settings; refresh it
             // now, while we have the plain password in hand.
-            if (password_needs_rehash($user['password'], PASSWORD_DEFAULT)) {
-                $newHash = password_hash($pass, PASSWORD_DEFAULT);
+            if (password_needs_rehash($user['password'], PASSWORD_DEFAULT, PASSWORD_OPTIONS)) {
+                $newHash = password_hash($pass, PASSWORD_DEFAULT, PASSWORD_OPTIONS);
                 $upd = $conn->prepare("UPDATE users SET password = ? WHERE user_id = ?");
                 $upd->bind_param("si", $newHash, $user['user_id']);
                 $upd->execute();

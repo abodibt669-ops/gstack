@@ -96,6 +96,20 @@ foreach ($allPhp as $f) {
 check('no SQL is built by splicing in a variable', [], $spliced);
 
 // ---------------------------------------------------------------
+echo "\nPasswords\n";
+// ---------------------------------------------------------------
+$weak = [];
+foreach (array_merge($allPhp, ["$root/tools/create_user.php"]) as $f) {
+    if (preg_match_all('/password_(?:hash|needs_rehash)\(([^;]*?)\)\s*[;)]/', file_get_contents($f), $m)) {
+        foreach ($m[1] as $args) if (!str_contains($args, 'PASSWORD_OPTIONS')) $weak[] = $rel($f);
+    }
+}
+check('every password is hashed (and re-hashed) at our bcrypt cost, never PHP\'s lower default', [], array_unique($weak));
+$login = file_get_contents("$root/login.php");
+check('an unknown email still costs one bcrypt, so reply timing does not reveal who has an account',
+    true, (bool)preg_match('/if \(!\$user\) \{\s*password_hash\(/', $login));
+
+// ---------------------------------------------------------------
 echo "\nActivity log (includes/audit.php)\n";
 // ---------------------------------------------------------------
 $tmp = tempnam(sys_get_temp_dir(), 'wagti_audit_');

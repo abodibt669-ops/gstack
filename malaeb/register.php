@@ -32,7 +32,7 @@ if (isPost()) {
         $error = __('Too many new accounts from this connection. Please try again in an hour.');
         audit('account.signup_blocked');
     } else {
-        $hash = password_hash($pass, PASSWORD_DEFAULT);
+        $hash = password_hash($pass, PASSWORD_DEFAULT, PASSWORD_OPTIONS);
         if (signup_ip_ready($conn)) {
             // Recorded so the per-connection sign-up limit can count it.
             $ip  = substr($_SERVER['REMOTE_ADDR'] ?? '', 0, 45);
