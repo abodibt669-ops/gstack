@@ -1,7 +1,7 @@
 <!-- The 3D opening: a scroll journey drawn by js/opening/scene.js (three.js),
      with still pictures instead when 3D is off or motion is reduced (the
      "flat" class, which is also what shows without scripts). -->
-<section class="opening flat" id="op" aria-labelledby="op-lead" data-word="{{t:WAGTI}}" data-evening="{{t:PM}}">
+<section class="opening flat" id="op" aria-labelledby="op-lead" data-word="{{t:WAGTI}}" data-evening="{{t:PM}}" data-frames="{{opening_frames}}">
   <div class="op-trip" id="op-trip">
     <div class="op-stage" id="op-stage">
       <picture><source media="(min-aspect-ratio:1/1)" srcset="img/opening/hero-wide.jpg"><img class="op-poster" src="img/opening/hero.jpg" alt=""></picture>
@@ -87,4 +87,5 @@
 
 <script src="js/opening/courts.js" defer></script>
 <script src="js/opening/scene.js" defer></script>
+<script src="js/opening/frames.js" defer></script>
 <script src="js/opening.js" defer></script>

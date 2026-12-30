@@ -172,6 +172,41 @@ check('HTTPS is recognised directly and behind a proxy, and plain HTTP is not',
     array_map(fn($c) => $c[1], $cases), $got);
 
 // ---------------------------------------------------------------
+echo "\nOpening pictures (img/opening/frames/)\n";
+// ---------------------------------------------------------------
+$ht = (string)@file_get_contents("$root/img/opening/frames/.htaccess");
+check('the pictures folder serves .webp only, cached for a year as immutable',
+    [true, true, true],
+    [str_contains($ht, 'Header set Cache-Control "public, max-age=31536000, immutable"'),
+     str_contains($ht, '<FilesMatch "^(?!.+\.webp$)">'),
+     str_contains($ht, 'Require all denied')]);
+require_once __DIR__ . '/../includes/validation.php';
+require_once __DIR__ . '/../includes/opening_frames.php';
+$tmp = sys_get_temp_dir() . '/wagti-frames-' . bin2hex(random_bytes(4));
+$put = function (string $sub, int $n) use ($tmp) {
+    @mkdir("$tmp/$sub", 0777, true);
+    for ($i = 0; $i < $n; $i++) file_put_contents(sprintf('%s/%s/%03d.webp', $tmp, $sub, $i), "x$i");
+};
+$put('football/phone', 3); $put('football/wide', 3); $put('football/turn', 2);
+$put('padel/phone', 2);                                   // no wide set: not used
+$put('tennis/phone', 1); $put('tennis/wide', 1); file_put_contents("$tmp/tennis/wide/002.webp", 'gap');
+$a = opening_frames($tmp);
+check('the server lists only complete picture sets, counted from 000 with no gaps',
+    ['Football' => ['phone' => 3, 'wide' => 3, 'turn' => 2], 'Tennis' => ['phone' => 1, 'wide' => 1]], $a['sports'] ?? null);
+file_put_contents("$tmp/football/wide/001.webp", 'changed picture');
+check('changed pictures get a new version, so a year of caching never serves an old one',
+    true, ($a['v'] ?? '') !== (opening_frames($tmp)['v'] ?? ''));
+check('no pictures: nothing is listed and the opening stays the live 3D one',
+    [], opening_frames("$tmp/none"));
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) {
+    $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
+}
+rmdir($tmp);
+$fjs = (string)file_get_contents("$root/js/opening/frames.js");
+check('the picture player asks this site only, by versioned address',
+    [true, false], [str_contains($fjs, 'const D = opt.data, base = "img/opening/frames/"') && str_contains($fjs, '.webp?v=${D.v}'), (bool)preg_match('#https?://#', $fjs)]);
+
+// ---------------------------------------------------------------
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

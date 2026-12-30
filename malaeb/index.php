@@ -1,6 +1,7 @@
 <?php
 // index.php — HOME (logic). Builds data, fills templates/index.html, prints page.
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/includes/opening_frames.php';
 
 $featured = $conn->query(
     "SELECT court_id, name, sport_type, location, price_per_hour
@@ -69,6 +70,8 @@ foreach (SPORTS as $i => $s) {
 
 $content = view('index.html', [
     'opening_cards'  => raw($openingCards),
+    // the pre-rendered pictures, once they are in img/opening/frames/ (else the 3D)
+    'opening_frames' => ($frames = opening_frames()) ? json_encode($frames) : '',
     'sport_buttons'  => raw($sportButtons),
     'filter_buttons' => raw($filterButtons),
     'sport_options' => raw($sportOptions),

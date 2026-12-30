@@ -7,6 +7,10 @@
 // the court and its light, and the courts below are Wagti's real courts, each
 // a real link to its booking page (opened first in a small 3D viewer).
 //
+// Once pre-rendered pictures are on the server (img/opening/frames/, listed in
+// the page's data-frames), they play instead of the live 3D: js/opening/frames.js,
+// same handle, no three.js download.
+//
 // Every word comes from the page (translated on the server). With motion
 // reduced, no WebGL, or no scripts, the opening stays "flat": still
 // pictures, and the court links work as plain links.
@@ -21,6 +25,9 @@
   const fill = op.querySelector(".op-prog i");
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   let sport = "Football", only = "", world = null, viewer = null, seen = "";
+  let frames = null;
+  try { frames = op.dataset.frames ? JSON.parse(op.dataset.frames) : null; } catch { frames = null; }
+  const pictures = !!(frames && frames.sports && frames.sports[sport] && typeof startFrames === "function");
   const flat = () => op.classList.contains("flat");
 
   // ---- court pictures on the cards (painted, then turned on their side) ----
@@ -130,6 +137,12 @@
   onScroll();
   (async () => {
     try {
+      if (pictures) {
+        // The poster stays until the first picture is in, then the canvas fades over it.
+        world = startFrames(stage, { data: frames, onFrame: (p, h) => overlay(p, h), onReady: () => world?.canvas.classList.add("on"), onLost: goFlat });
+        world.setSport(sport, true); onScroll(true);
+        return;
+      }
       if (typeof THREE === "undefined") await load("js/vendor/three.min.js");
       await Promise.race([
         Promise.all([document.fonts.load("900 100px Cairo", "وقتي"), document.fonts.load("400 100px Anton", "WAGTI 12")]),

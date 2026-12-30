@@ -67,6 +67,18 @@ before. three.js is only downloaded when the 3D will run. With motion reduced,
 no WebGL, or no scripts, the opening shows still pictures (`img/opening/`)
 instead, and the court links still work.
 
+The opening can also play pre-rendered pictures instead of drawing live:
+`js/opening/frames.js` moves through one picture set per sport with the
+scroll (a portrait set for phones, a wide one for computers) and spins a
+"turn" set in the court viewer. Copy them to
+`img/opening/frames/<sport>/<phone|wide|turn>/000.webp, 001.webp ...`
+(sport in lower case). `includes/opening_frames.php` counts them on each
+load; a sport with both a phone and a wide set plays from the pictures, with
+no three.js download. Only the sport on screen is fetched, coarse to fine.
+Each address carries a version made from the files, and the folder's
+`.htaccess` serves `.webp` only, cached for a year, so new pictures reach
+everyone at once. With no pictures there, the live 3D stays.
+
 ## Arabic / English
 The whole site is bilingual. The switch in the top bar (العربية / English)
 flips the page and is remembered in a `wagti_lang` cookie; a first visit
@@ -141,6 +153,7 @@ malaeb/
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
   js/opening.js  js/opening/  js/vendor/three.min.js  img/opening/   # the 3D opening
+  includes/opening_frames.php  img/opening/frames/            # its pre-rendered pictures, when present
 ```
 
 ## How the security pieces fit together
