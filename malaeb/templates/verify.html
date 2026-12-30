@@ -27,6 +27,8 @@
           <span class="otp-box"></span><span class="otp-box"></span><span class="otp-box"></span><span class="otp-box"></span><span class="otp-box"></span><span class="otp-box"></span>
         </div>
       </div>
+      <!-- Never needed normally: after a right code the page moves on by itself.
+           Shown only if it is still here a few seconds later. -->
       <a class="btn btn-primary otp-continue" href="courts.php" hidden>{{t:Continue}}</a>
       <p class="otp-status" id="otp-status" aria-live="polite"><span class="otp-msg">{{status}}</span> <span class="otp-detail"></span></p>
       <div class="form-actions otp-submit">

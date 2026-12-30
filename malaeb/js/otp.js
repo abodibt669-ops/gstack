@@ -6,7 +6,7 @@
 // centre outwards, one sixth per digit. With six digits the code goes to the
 // server (the only place it is checked); its answer plays back as a scan
 // down the panel and the print re-forming as a cross (wrong) or swirling
-// into a tick (right).
+// into a tick (right), and then the browser goes straight on to the site.
 //
 // Everything the screen says comes from the page (data-* attributes and the
 // server's JSON), already in the page language. Without this script the page
@@ -475,14 +475,24 @@
     status.removeAttribute("aria-busy");
 
     if (data.result === "ok") {
+      // The server has already logged them in. Let the tick land, hold it a
+      // moment so it registers, then go straight on to the page they were
+      // headed for: no button to press.
       say(data.message, data.detail, "good");
-      await verdict("check", GOOD);
-      field.classList.add("is-done");
       tools.hidden = true;
       if (simCode) simCode.closest(".otp-sim").hidden = true;
-      contBtn.href = data.next || contBtn.href;
-      contBtn.hidden = false;
-      contBtn.focus();
+      const next = data.next || contBtn.getAttribute("href");
+      contBtn.href = next;
+      await verdict("check", GOOD);
+      await sleep(450);
+      window.location.assign(next);
+      // Only if the page is still here a couple of seconds later (navigation
+      // blocked or very slow) does a link appear, so nobody is left stuck.
+      setTimeout(() => {
+        field.classList.add("is-done");
+        contBtn.hidden = false;
+        contBtn.focus();
+      }, 2500);
       return;                                   // stays verified: no reset
     }
 
