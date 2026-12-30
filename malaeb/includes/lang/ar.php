@@ -286,4 +286,27 @@ return [
     'Resend in :time'           => 'إعادة الإرسال بعد :time',
     'Long-press the boxes to paste.' => 'اضغط مطولًا على الخانات للّصق.',
     'Continue'                  => 'متابعة',
+
+    // --- forgotten password (forgot.php, reset_code.php, reset_password.php) ---
+    'Forgot your password?'     => 'نسيت كلمة المرور؟',
+    'Enter the email you signed up with. If it has a Wagti account, we will text a 6-digit code to the phone number on it.'
+        => 'اكتب البريد الإلكتروني اللي سجّلت فيه. إذا له حساب في وقتي، راح نرسل رمزًا من 6 أرقام برسالة نصية إلى رقم الجوال المسجّل فيه.',
+    'Send code'                 => 'أرسل الرمز',
+    'Back to log in'            => 'الرجوع لتسجيل الدخول',
+    'Choose a new password'     => 'اختر كلمة مرور جديدة',
+    'At least 8 characters. Every other device signed in to this account will be signed out.'
+        => '8 أحرف على الأقل. أي جهاز ثاني داخل على هذا الحساب راح يتم تسجيل خروجه.',
+    'New password'              => 'كلمة المرور الجديدة',
+    'Type it again'             => 'اكتبها مرة ثانية',
+    'Save new password'         => 'احفظ كلمة المرور الجديدة',
+    'Resetting a password by text message is not available yet. Please contact us to reset it.'
+        => 'استعادة كلمة المرور برسالة نصية غير متاحة حاليًا. تواصل معنا وبنساعدك.',
+    'Code accepted'             => 'تم قبول الرمز',
+    'Now choose a new password.' => 'اختر الحين كلمة مرور جديدة.',
+    'If that email has a Wagti account, we sent a 6-digit code by text message to the phone number on it.'
+        => 'إذا كان لهذا البريد حساب في وقتي، أرسلنا رمزًا من 6 أرقام برسالة نصية إلى رقم الجوال المسجّل فيه.',
+    'That reset has expired. Please start again.' => 'انتهت مهلة الاستعادة. ابدأ من جديد.',
+    'The two passwords do not match.' => 'كلمتا المرور غير متطابقتين.',
+    'Your password was changed and you are signed in. Any other device signed in to this account was signed out.'
+        => 'تم تغيير كلمة المرور وتسجيل دخولك. وأي جهاز ثاني كان داخل على الحساب تم تسجيل خروجه.',
 ];

@@ -321,3 +321,4 @@ html[lang="ar"] .otp-card h1{font-family:'Cairo','Barlow',system-ui,sans-serif;f
 .sport-tag.sport-tag-plain{background:var(--pitch)}
 .section-title.section-title-sm{font-size:26px}
 .section-title.section-gap{margin-top:36px}
+.form-hint.form-hint-tight{margin-top:8px;text-align:end}
