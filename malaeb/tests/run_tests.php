@@ -202,6 +202,21 @@ check_true('the README customer password matches the seeded hash',
     password_verify('pass1234', $m[1] ?? ''));
 
 // ---------------------------------------------------------------
+echo "\nTables on phones\n";
+// ---------------------------------------------------------------
+// On a phone each table row is shown as a card that labels every cell from
+// its data-label (css/style.css). A cell without one would show a bare value.
+$unlabelled = [];
+foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($templateDir)) as $f) {
+    if (!$f->isFile() || !str_ends_with($f->getFilename(), '.html')) continue;
+    $src = file_get_contents($f->getPathname());
+    if (!str_starts_with(ltrim($src), '<tr')) continue;          // only row templates
+    preg_match_all('/<td\b[^>]*>/', $src, $m);
+    foreach ($m[0] as $td) if (!str_contains($td, 'data-label=')) $unlabelled[] = $f->getFilename() . ': ' . $td;
+}
+check('every cell of every table row carries a label for the phone layout', [], $unlabelled);
+
+// ---------------------------------------------------------------
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

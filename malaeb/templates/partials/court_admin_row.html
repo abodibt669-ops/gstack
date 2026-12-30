@@ -1,12 +1,12 @@
 <tr>
-  <td>{{id}}</td>
-  <td><strong>{{name}}</strong></td>
-  <td>{{sport}}</td>
-  <td>{{location}}</td>
-  <td>{{price}} {{t:SAR}}</td>
-  <td>{{status}}</td>
-  <td>{{visibility}}</td>
-  <td>
+  <td data-label="{{t:ID}}">{{id}}</td>
+  <td class="cell-title" data-label="{{t:Name}}"><strong>{{name}}</strong></td>
+  <td data-label="{{t:Sport}}">{{sport}}</td>
+  <td data-label="{{t:Location}}">{{location}}</td>
+  <td data-label="{{t:Price/hr}}">{{price}} {{t:SAR}}</td>
+  <td data-label="{{t:Status}}">{{status}}</td>
+  <td data-label="{{t:Visible}}">{{visibility}}</td>
+  <td class="cell-actions" data-label="{{t:Actions}}">
     <div class="row-actions">
       <a class="btn btn-dark btn-sm" href="edit_court.php?id={{id}}">{{t:Edit}}</a>
       {{toggle}}

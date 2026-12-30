@@ -1,10 +1,10 @@
 <tr>
-  <td>{{id}}</td>
-  <td>{{customer}}</td>
-  <td>{{court_name}}</td>
-  <td>{{date}}</td>
-  <td>{{time}}</td>
-  <td>{{total}} {{t:SAR}}</td>
-  <td class="status-{{status_class}}">{{status}}</td>
-  <td>{{actions}}</td>
+  <td data-label="{{t:ID}}">{{id}}</td>
+  <td data-label="{{t:Customer}}">{{customer}}</td>
+  <td class="cell-title" data-label="{{t:Court}}">{{court_name}}</td>
+  <td data-label="{{t:Date}}">{{date}}</td>
+  <td data-label="{{t:Time}}">{{time}}</td>
+  <td data-label="{{t:Total}}">{{total}} {{t:SAR}}</td>
+  <td data-label="{{t:Status}}"><span class="status-{{status_class}}">{{status}}</span></td>
+  <td class="cell-actions" data-label="{{t:Actions}}">{{actions}}</td>
 </tr>

@@ -322,3 +322,31 @@ html[lang="ar"] .otp-card h1{font-family:'Cairo','Barlow',system-ui,sans-serif;f
 .section-title.section-title-sm{font-size:26px}
 .section-title.section-gap{margin-top:36px}
 .form-hint.form-hint-tight{margin-top:8px;text-align:end}
+
+/* ---------- TABLES ON PHONES ----------
+   Wide screens keep the table. On a phone each row becomes a card: its
+   title cell (court or name) on top, every other cell a line with its label
+   (data-label, the column header's words, translated on the server) on one
+   side and the value on the other, and the row's buttons together at the
+   bottom. Nothing needs sideways scrolling. Below 1024px, because the admin
+   tables (8 columns) only fit from there; tablets get two cards a row. */
+@media(max-width:1023px){
+  .table-wrap{overflow:visible;background:none;border:0;border-radius:0}
+  .table-wrap table{min-width:0;display:block}
+  .table-wrap thead{display:none}
+  .table-wrap tbody{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));align-items:start}
+  .table-wrap tr{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+  .table-wrap td{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:7px 0;border-bottom:1px solid var(--line);text-align:end;font-size:15px;min-width:0;overflow-wrap:anywhere}
+  .table-wrap td::before{content:attr(data-label);flex:none;max-width:45%;text-align:start;font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#5c6a63}
+  .table-wrap td.cell-title{order:-1;display:block;text-align:start;font-size:18px;font-weight:700;color:var(--pitch);padding:0 0 10px;margin-bottom:2px}
+  .table-wrap td.cell-title::before{content:none}
+  .table-wrap td.cell-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;border-bottom:0;padding:12px 0 0}
+  .table-wrap td.cell-actions::before{content:none}
+  .table-wrap td.cell-actions .row-actions{flex-wrap:wrap}
+  .table-wrap td.cell-actions .btn{min-height:40px}
+  .table-wrap tr td:last-child:not(.cell-actions){border-bottom:0;padding-bottom:0}
+  /* "No courts yet" / "No upcoming bookings yet" rows */
+  .table-wrap td[colspan]{display:block;text-align:start;border:0;padding:0}
+  .table-wrap td[colspan]::before{content:none}
+  html[lang="ar"] .table-wrap td::before{font-family:'Cairo','Barlow',system-ui,sans-serif;letter-spacing:0;text-transform:none;font-size:13px}
+}
