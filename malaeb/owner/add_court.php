@@ -38,6 +38,7 @@ if (isPost()) {
         );
         $stmt->bind_param("sssdsi", $name, $sport, $loc, $priceValue, $stat, $ownerId);
         $stmt->execute();
+        audit('owner.court_added', ['court' => (int)$stmt->insert_id, 'price' => $priceValue]);
 
         flash('success', __("Court listed — players can book it now."));
         redirect('dashboard.php');

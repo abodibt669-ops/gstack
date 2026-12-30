@@ -64,13 +64,8 @@ if (!$result['paid']) {
     // customer whose card was declined — they are a payment that does not
     // belong to this booking, which is someone trying it on.
     $suspicious = in_array($result['reason'], ['wrong_invoice', 'unbound_payment', 'amount_mismatch'], true);
-    error_log(sprintf(
-        '%s payment rejected: booking=%d user=%d reason=%s',
-        $suspicious ? 'SUSPICIOUS' : 'Failed',
-        $bookingId,
-        (int)$_SESSION['user_id'],
-        $result['reason']
-    ));
+    audit($suspicious ? 'payment.rejected_suspicious' : 'payment.failed',
+          ['booking' => $bookingId, 'reason' => $result['reason']]);
 
     // Say the same thing to the customer whichever it was. A rejection message
     // that distinguishes "declined" from "that payment is not yours" would tell
@@ -107,6 +102,7 @@ try {
         $rel->bind_param("ii", $bookingId, $_SESSION['user_id']);
         $rel->execute();
         $conn->commit();
+        audit('payment.paid_but_slot_taken', ['booking' => $bookingId, 'payment' => $result['id']]);
         flash('error', __('Sorry — that slot was taken while your payment was processing. It has been cancelled; you have not kept a confirmed booking.'));
         redirect('my_bookings.php');
     }
@@ -121,6 +117,7 @@ try {
     $up->bind_param("sii", $result['id'], $bookingId, $_SESSION['user_id']);
     $up->execute();
     $conn->commit();
+    audit('payment.confirmed', ['booking' => $bookingId, 'payment' => $result['id'], 'amount' => $expected]);
 } catch (mysqli_sql_exception $e) {
     $conn->rollback();
     throw $e;

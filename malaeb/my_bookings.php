@@ -24,6 +24,7 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
 
     // Say something either way. The old code showed a blank message when the
     // cancel did nothing, so a failed cancel looked identical to a page reload.
+    if ($stmt->affected_rows) audit('booking.cancelled', ['booking' => $bid]);
     $stmt->affected_rows
         ? flash('success', __("Booking cancelled."))
         : flash('error', __("That booking could not be cancelled. It may already be cancelled."));

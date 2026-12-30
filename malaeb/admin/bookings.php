@@ -16,6 +16,7 @@ if (isPost()) {
         $stmt = $conn->prepare("UPDATE bookings SET status = 'cancelled' WHERE booking_id = ? AND status = 'confirmed'");
         $stmt->bind_param("i", $bid);
         $stmt->execute();
+        if ($stmt->affected_rows) audit('admin.booking_cancelled', ['booking' => $bid]);
         $stmt->affected_rows
             ? flash('success', __("Booking cancelled."))
             : flash('error', __("That booking was not cancelled. It may already be cancelled."));
@@ -23,6 +24,7 @@ if (isPost()) {
         $stmt = $conn->prepare("DELETE FROM bookings WHERE booking_id = ?");
         $stmt->bind_param("i", $bid);
         $stmt->execute();
+        if ($stmt->affected_rows) audit('admin.booking_deleted', ['booking' => $bid]);
         $stmt->affected_rows
             ? flash('success', __("Booking deleted."))
             : flash('error', __("That booking no longer exists."));

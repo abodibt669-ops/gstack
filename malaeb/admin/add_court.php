@@ -36,6 +36,7 @@ if (isPost()) {
         );
         $stmt->bind_param("sssds", $name, $sport, $loc, $priceValue, $stat);
         $stmt->execute();
+        audit('admin.court_added', ['court' => (int)$stmt->insert_id, 'price' => $priceValue]);
 
         flash('success', __("Court added."));
         redirect('dashboard.php');

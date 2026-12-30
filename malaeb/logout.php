@@ -8,5 +8,6 @@ if (!isPost()) {
     redirect('index.php');
 }
 csrf_check();
+audit('logout');
 logoutUser();
 redirect('index.php');

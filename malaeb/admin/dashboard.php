@@ -21,6 +21,7 @@ if (isPost() && input($_POST, 'action') === 'toggle_publish') {
     $stmt->execute();
 
     if ($stmt->affected_rows) {
+        audit($publish ? 'admin.court_published' : 'admin.court_unlisted', ['court' => $courtId]);
         flash('success', $publish
             ? __("Court published — players can find it again.")
             : __("Court unlisted. Existing bookings are unaffected; it just stops appearing to players."));

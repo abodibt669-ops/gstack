@@ -57,6 +57,7 @@ if (isPost()) {
 
     if ($action === 'resend') {
         $sent = otp_send($conn, $userId, (string)$user['phone']);
+        audit('phone.code_resend', ['account' => $userId, 'sent' => $sent['ok'], 'reason' => $sent['reason']]);
         $msg = match ($sent['reason']) {
             null          => __('New code sent.'),
             'cooldown'    => __('Please wait :seconds seconds before asking for another code.', ['seconds' => $sent['wait']]),
@@ -77,6 +78,9 @@ if (isPost()) {
         $verdict = otp_verify($conn, $userId, otp_normalize(input($_POST, 'code')));
         $left    = $verdict['tries_left'];
 
+        if ($verdict['result'] !== 'malformed') {
+            audit('phone.code_' . $verdict['result'], ['account' => $userId, 'tries_left' => $verdict['tries_left']]);
+        }
         if ($verdict['result'] === 'ok') {
             loginUser($user);
             $next = home_for_role($user['role']);

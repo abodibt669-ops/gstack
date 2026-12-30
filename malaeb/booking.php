@@ -84,6 +84,7 @@ if (isPost() && $court) {
                 $ins->execute();
                 $bookingId = $conn->insert_id;
                 $conn->commit();
+                audit('booking.created', ['booking' => (int)$bookingId, 'court' => $courtId, 'total' => $total]);
 
                 // Hand off to payment. Refreshing the booking page can't now
                 // double-book, because the slot is already held as pending.

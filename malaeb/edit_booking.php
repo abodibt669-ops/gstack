@@ -91,6 +91,7 @@ if (isPost() && $booking) {
                 $upd->execute();
                 $conn->commit();
 
+                audit('booking.moved', ['booking' => $bid, 'to' => "$date $start-$end"]);
                 flash('success', __('Booking moved.'));
                 redirect('my_bookings.php');
             }

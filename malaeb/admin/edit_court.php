@@ -44,6 +44,7 @@ if (isPost() && $court) {
         );
         $upd->bind_param("sssdsi", $name, $sport, $loc, $priceValue, $stat, $id);
         $upd->execute();
+        audit('admin.court_updated', ['court' => $id, 'price' => $priceValue, 'status' => $stat]);
 
         // Changing the price does not rewrite what existing customers were
         // already quoted: each booking keeps the total it was made at.

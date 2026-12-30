@@ -53,6 +53,7 @@ if (isPost()) {
             $stmt->bind_param("sssdsii", $name, $sport, $loc, $priceValue, $stat, $courtId, $ownerId);
         }
         $stmt->execute();
+        audit('owner.court_updated', ['court' => $courtId, 'price' => $priceValue, 'status' => $stat]);
 
         flash('success', __("Court updated."));
         redirect('dashboard.php');

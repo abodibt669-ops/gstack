@@ -37,6 +37,7 @@ if (isPost()) {
             // and inserting after. Between those two steps another signup can
             // take the address, and the old code would then hit a raw SQL error.
             $ins->execute();
+            audit('account.created', ['account' => (int)$ins->insert_id]);
 
             // The account exists, but they are not logged in until they type
             // the code sent to the number they gave (verify.php). With the

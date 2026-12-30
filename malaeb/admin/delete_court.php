@@ -34,6 +34,7 @@ $stmt = $conn->prepare("DELETE FROM courts WHERE court_id = ?");
 $stmt->bind_param("i", $id);
 $stmt->execute();
 
+if ($stmt->affected_rows) audit('admin.court_deleted', ['court' => $id]);
 $stmt->affected_rows
     ? flash('success', __("Court deleted."))
     : flash('error', __("That court no longer exists."));

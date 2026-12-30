@@ -96,6 +96,37 @@ foreach ($allPhp as $f) {
 check('no SQL is built by splicing in a variable', [], $spliced);
 
 // ---------------------------------------------------------------
+echo "\nActivity log (includes/audit.php)\n";
+// ---------------------------------------------------------------
+$tmp = tempnam(sys_get_temp_dir(), 'wagti_audit_');
+$code = 'define("MALAEB",1); require "' . $root . '/includes/audit.php";'
+      . '$_SESSION = ["user_id" => 7, "role" => "admin"]; $_SERVER["REMOTE_ADDR"] = "203.0.113.9";'
+      . 'audit("admin.court_deleted", ["court" => 12]);';
+shell_exec('WAGTI_AUDIT_LOG=' . escapeshellarg($tmp) . ' php -r ' . escapeshellarg($code) . ' 2>&1');
+$line = (string)@file_get_contents($tmp);
+@unlink($tmp);
+$entry = json_decode(substr($line, (int)strpos($line, '{')), true) ?: [];
+check('an event is written with who, what, from where',
+    ['event' => 'admin.court_deleted', 'user' => 7, 'role' => 'admin', 'ip' => '203.0.113.9', 'court' => 12], $entry);
+
+$leaky = [];
+foreach ($allPhp as $f) {
+    if (preg_match_all('/audit\([^;]*\);/s', file_get_contents($f), $m)) {
+        foreach ($m[0] as $call) {
+            if (preg_match('/\'(password|pass|code|token|csrf|card)\'\s*=>|\$pass\b|\$code\b/i', $call)) $leaky[] = $rel($f) . ': ' . trim($call);
+        }
+    }
+}
+check('no activity-log call records a password, code or token', [], $leaky);
+$logged = 0;
+foreach (['login.php' => 'login.failed', 'login.php ' => 'login.ok', 'logout.php' => 'logout',
+          'admin/delete_court.php' => 'admin.court_deleted', 'admin/bookings.php' => 'admin.booking_deleted',
+          'payment_callback.php' => 'payment.confirmed', 'verify.php' => 'phone.code_'] as $file => $event) {
+    if (str_contains(file_get_contents("$root/" . trim($file)), "'$event")) $logged++;
+}
+check('sign-ins, admin changes, payments and phone codes are all logged', 7, $logged);
+
+// ---------------------------------------------------------------
 echo "\nHTTPS detection (includes/http.php)\n";
 // ---------------------------------------------------------------
 $cases = [

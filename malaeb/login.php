@@ -16,6 +16,7 @@ if (isPost()) {
         // Refused without even looking at the password, so a guesser learns
         // nothing from trying more — not even a correct guess gets through.
         $error = __('Too many failed attempts. Please wait :minutes minutes and try again.', ['minutes' => LOGIN_LOCK_MINUTES]);
+        audit('login.blocked', ['email' => throttle_key($email)]);
     } else {
         $stmt = $conn->prepare("SELECT user_id, full_name, password, role, phone FROM users WHERE email = ?");
         $stmt->bind_param("s", $email);
@@ -39,14 +40,17 @@ if (isPost()) {
             // code logs them in (verify.php).
             if (otp_needs_verification($conn, (int)$user['user_id'])) {
                 otp_begin($conn, (int)$user['user_id'], (string)$user['phone']);
+                audit('login.needs_phone_code', ['account' => (int)$user['user_id']]);
                 redirect('verify.php');
             }
 
             loginUser($user);
+            audit('login.ok');
             redirect(home_for_role($user['role']));
         }
 
         login_failed($conn, $email);
+        audit('login.failed', ['email' => throttle_key($email)]);
 
         // Deliberately the same message whether or not the email exists, so this
         // page cannot be used to find out who has an account here.
