@@ -85,8 +85,13 @@ function render_page(string $title, Html $content, string $base = ''): void {
         if (isAdmin()) {
             $navAuth .= '<li><a href="' . e($base) . 'admin/dashboard.php">' . e(__('Admin')) . '</a></li>';
         }
-        $navAuth .= '<li><a class="btn btn-outline btn-sm" href="' . e($base) . 'logout.php">'
-                  . e(__('Logout')) . ' <span class="nav-name">(' . e($_SESSION['full_name'] ?? '') . ')</span></a></li>';
+        // A form, not a link: a link is something any other site can make the
+        // browser follow (an <img src=".../logout.php"> is enough), so logging
+        // out has to be a POST carrying the token, like every other change.
+        $navAuth .= '<li><form class="inline-form" method="POST" action="' . e($base) . 'logout.php">'
+                  . csrf_field()->html
+                  . '<button class="btn btn-outline btn-sm" type="submit">'
+                  . e(__('Logout')) . ' <span class="nav-name">(' . e($_SESSION['full_name'] ?? '') . ')</span></button></form></li>';
     } else {
         $navAuth  = '<li><a href="' . e($base) . 'login.php">' . e(__('Login')) . '</a></li>'
                   . '<li><a class="btn btn-primary btn-sm" href="' . e($base) . 'register.php">' . e(__('Register')) . '</a></li>';
