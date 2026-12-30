@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS users (
     -- tools/create_user.php). Used to limit how many accounts one connection
     -- can create (register.php) and when looking into abuse.
     created_ip VARCHAR(45) NULL DEFAULT NULL,
+    -- Goes up by one whenever the password changes. A session signed in under
+    -- an older value is ended on its next request (includes/auth.php), so a
+    -- password reset signs out everyone else who was in the account.
+    session_epoch INT UNSIGNED NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_created_ip (created_ip, created_at)
 );

@@ -42,9 +42,41 @@ if (session_status() === PHP_SESSION_NONE) {
             $_SESSION = [];
             session_regenerate_id(true);
             flash('error', __('You were signed out after a while without activity. Please log in again.'));
+        } else {
+            // The account's password changed since this session signed in (or
+            // the account is gone): this session belongs to before, so it ends.
+            // That is what makes a password reset lock out whoever else was in.
+            $epoch = account_session_epoch((int)$_SESSION['user_id']);
+            if ($epoch === null || ($epoch >= 0 && $epoch !== (int)($_SESSION['epoch'] ?? 0))) {
+                $_SESSION = [];
+                session_regenerate_id(true);
+                flash('error', __('You were signed out because the password on this account was changed. Please log in again.'));
+            }
         }
     }
     $_SESSION['seen_at'] = $now;
+}
+
+// users.session_epoch: a number that goes up whenever the account's password
+// changes. Each session remembers the value it signed in under; a session
+// holding an older one is ended on its next request (see above).
+// Returns the current value, null when the account no longer exists, or -1
+// when the database predates migrations/004_password_reset.sql (then the
+// check is skipped rather than signing everyone out).
+function account_session_epoch(int $userId): ?int {
+    global $conn;
+    if (!($conn instanceof mysqli)) return -1;
+    try {
+        $stmt = $conn->prepare("SELECT session_epoch FROM users WHERE user_id = ?");
+        $stmt->bind_param("i", $userId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        return $row ? (int)$row['session_epoch'] : null;
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1054) throw $e;   // 1054 = unknown column
+        error_log('Wagti: sign-outs after a password change need migrations/004_password_reset.sql.');
+        return -1;
+    }
 }
 
 function isLoggedIn(): bool {
@@ -73,6 +105,7 @@ function loginUser(array $user): void {
     $_SESSION['full_name'] = $user['full_name'];
     $_SESSION['role']      = $user['role'];
     $_SESSION['signed_in_at'] = time();
+    $_SESSION['epoch'] = max(0, account_session_epoch((int)$user['user_id']) ?? 0);
 }
 
 // Where each role lands after logging in.
