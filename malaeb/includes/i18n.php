@@ -65,6 +65,22 @@ function lang_dir(): string {
     return current_lang() === 'ar' ? 'rtl' : 'ltr';
 }
 
+// A time range such as 20:00 - 21:00 for display. On an Arabic page the
+// browser lays text out right to left, and the separator between two runs of
+// digits takes the page's direction, so the range came out as 21:00 - 20:00.
+// Wrapping it in Unicode's left-to-right isolate (LRI ... PDI) keeps it in
+// reading order there. They are characters, not markup, so this also works in
+// plain text such as the payment description. English output is unchanged.
+function time_range(string $start, string $end, string $sep = ' - ', ?string $lang = null): string {
+    return ltr_isolate(substr($start, 0, 5) . $sep . substr($end, 0, 5), $lang);
+}
+
+// The same for any run of digits and separators that must read left to
+// right, such as "2027-01-02 17:00–18:00".
+function ltr_isolate(string $text, ?string $lang = null): string {
+    return ($lang ?? current_lang()) === 'ar' ? "\u{2066}{$text}\u{2069}" : $text;
+}
+
 // Translate one English sentence. :name placeholders are filled from $vars
 // AFTER translating, so the Arabic can put the number wherever it reads best.
 function __(string $text, array $vars = []): string {

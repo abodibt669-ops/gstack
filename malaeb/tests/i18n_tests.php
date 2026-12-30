@@ -41,6 +41,15 @@ check(':placeholders are filled in',
 check('an unknown sentence falls back to itself instead of breaking',
     'Some brand new sentence', __('Some brand new sentence'));
 
+check('a time range on an English page is plain text, as before',
+    '20:00 - 21:00', time_range('20:00:00', '21:00:00', ' - ', 'en'));
+check('on an Arabic page it is held left to right, so it never reads 21:00 - 20:00',
+    "\u{2066}20:00 - 21:00\u{2069}", time_range('20:00:00', '21:00:00', ' - ', 'ar'));
+$pages = ['my_bookings.php', 'admin/bookings.php', 'owner/dashboard.php', 'pay.php'];
+check('every page that shows a time range builds it that way',
+    [], array_values(array_filter($pages, fn($p) => preg_match('/substr\(\$b\[.start_time.\], 0, 5\) \. .(?: - |–). \. substr/', file_get_contents("$root/$p"))
+        && !str_contains(file_get_contents("$root/$p"), 'ltr_isolate('))));
+
 $_GET = ['court_id' => '3', 'lang' => 'en'];
 check('the switcher keeps the other query parameters and flips the language',
     '?court_id=3&lang=ar', lang_switch_url());

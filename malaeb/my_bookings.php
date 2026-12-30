@@ -73,7 +73,7 @@ if ($bookings->num_rows === 0) {
             'court_name'   => $b['court_name'],
             'sport'        => __($b['sport_type']),
             'date'         => $b['booking_date'],
-            'time'         => substr($b['start_time'], 0, 5) . ' - ' . substr($b['end_time'], 0, 5),
+            'time'         => time_range($b['start_time'], $b['end_time']),
             'total'        => number_format((float)$b['total_price'], 2),
             'status_class' => $b['status'],
             'status'       => __(ucfirst($b['status'])),

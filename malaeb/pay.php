@@ -62,9 +62,10 @@ if ((int)$b['lapsed'] === 1 || (int)$b['started'] === 1) {
 
 $amountHalalas = payment_amount_halalas($b['total_price']);
 $amountLabel   = number_format((float)$b['total_price'], 2);
+// The date and time read left to right on the Arabic page too (ltr_isolate).
 $description   = __($b['sport_type']) . ' — ' . $b['court_name']
-               . ' (' . $b['booking_date'] . ' '
-               . substr($b['start_time'], 0, 5) . '–' . substr($b['end_time'], 0, 5) . ')';
+               . ' (' . ltr_isolate($b['booking_date'] . ' '
+               . substr($b['start_time'], 0, 5) . '–' . substr($b['end_time'], 0, 5)) . ')';
 
 // Simulate-mode local checkout screen (stands in for the Moyasar page).
 if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
