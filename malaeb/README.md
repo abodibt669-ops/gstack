@@ -198,6 +198,36 @@ page, opens the group link and pays their share. The first to pay takes the
 place. "Nearby" is district to district: `config/districts.php` holds
 approximate district centres, to be checked before launch.
 
+## Open matches by level
+A group booking can be opened to players at the organiser's level: on the group
+page, after paying their share, the organiser chooses **Open to players at my
+level**. The match then shows on **Open matches** (`open_matches.php`), and any
+player whose level is within 12 of the organiser's (taken when it was opened)
+can take a place by paying a share, the same way the group link works; the link
+itself is never shown there. Players outside the range see why ("For levels 68
+to 92. Yours is 43.") and no button, and the server refuses them too. The
+organiser can close it again; the link still works for their friends. "Short of
+a player? Find one nearby" fills the same places, so there is one way to find
+players, not two.
+
+**A player's level** in a sport is their overall number there (from the six
+skills, once 3 people who played with them have rated them). **A new player**
+without enough ratings counts at the level on their own card: beginner 40,
+intermediate 60, advanced 80. Without the sport on their card they add it
+first. The page says all this in a line at the top, and shows the visitor's own
+levels.
+
+## District ranking
+`ranking.php`: the best players of a district in one sport, by their overall
+number, with ties sharing a place (more ratings first, then name). **Only
+players rated by at least 3 people who played with them and who chose to
+appear** ("Show me in my district's ranking" on their card, off by default);
+the list shows the first name, position and overall number only. It opens on
+the visitor's own district and lead sport, with a choice of any other.
+
+Both need `migrations/016_open_matches_and_ranking.sql` (and 005, 008, 015); links
+to them are on the player card and in the footer, for signed-in players.
+
 ## Small tournaments
 An owner opens a tournament on one of their courts (`owner/tournaments.php`):
 name, date and time, players per team, number of teams, entry fee per team,
@@ -289,6 +319,8 @@ All in the environment, read by `config/features.php` (and `config/groups.php`):
 | `WAGTI_RATING_MIN_SHOWN` | `3` | ratings needed before a card shows the average |
 | `WAGTI_WEEKLY_MAX_WEEKS` | `12` | the longest weekly booking |
 | `WAGTI_TOURNAMENT_MAX_TEAMS` | `16` | the most teams in one tournament |
+| `WAGTI_OPEN_MATCH_BAND` | `12` | how close a level must be to join an open match |
+| `WAGTI_RANKING_SIZE` | `20` | players listed in a district ranking |
 
 The refund policy is decided; its numbers are settings too, so they can be tuned:
 
@@ -313,7 +345,7 @@ The numbers page:
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
-`014_player_card_details.sql`, `015_player_skills.sql`); until one has run, that feature
+`014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 
