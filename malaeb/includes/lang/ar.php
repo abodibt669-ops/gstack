@@ -310,16 +310,13 @@ return [
     'Your password was changed and you are signed in. Any other device signed in to this account was signed out.'
         => 'تم تغيير كلمة المرور وتسجيل دخولك. وأي جهاز ثاني كان داخل على الحساب تم تسجيل خروجه.',
 
-    // --- the 3D opening on the home page (wording from the owner's design) ---
+    // --- the opening on the home page (wording from the owner's design) ---
     'WAGTI'                     => 'وقتي',
-    'PM'                        => 'مساءً',
-    'Step onto your court'      => 'ادخل ملعبك من هنا',
+    'Pick your sport and step in' => 'اختر رياضتك وادخل الملعب',
     'Choose a sport'            => 'اختر الرياضة',
-    'Swipe up and follow the ball' => 'اسحب لفوق وانزل مع الكورة',
-    'Your time.'                => 'وقتك.',
-    'Your court.'               => 'ملعبك.',
+    'Scroll down to the ball'   => 'انزل لين الكورة',
     'Book your court'           => 'احجز ملعبك',
-    'Tap a court to turn it in 3D, then book it.' => 'اضغط على أي ملعب وحرّكه بإصبعك، وبعدها احجزه.',
+    'Tap a court to turn it, then book it.' => 'اضغط على أي ملعب وحرّكه بإصبعك، وبعدها احجزه.',
     'Drag to turn the court'    => 'حرّك الملعب بإصبعك',
     'Close'                     => 'إغلاق',
     'Book this court'           => 'احجز هذا الملعب',

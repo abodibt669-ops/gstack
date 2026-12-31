@@ -1,61 +1,56 @@
-// js/opening.js — the 3D opening at the top of the home page.
+// js/opening.js — the opening at the top of the home page.
 //
-// The journey itself is drawn by js/opening/scene.js (three.js, loaded from
-// js/vendor/ only when it will run) over the court surfaces painted by
-// js/opening/courts.js. This file ties it to the page: the scroll drives the
-// camera, the captions come and go along the way, the sport picker changes
-// the court and its light, and the courts below are Wagti's real courts, each
-// a real link to its booking page (opened first in a small 3D viewer).
-//
-// Once pre-rendered pictures are on the server (img/opening/frames/, listed in
-// the page's data-frames), they play instead of the live 3D: js/opening/frames.js,
-// same handle, no three.js download.
+// A floodlit court at night stands in front of the name; scrolling flies the
+// camera down to the ball and up again over the pitch, then on to Wagti's real
+// courts below, each a real link to its booking page (opened first in a viewer
+// you turn by finger). The camera move is pictures (js/opening/frames.js), one
+// set per sport, chosen with the sport buttons.
 //
 // Every word comes from the page (translated on the server). With motion
-// reduced, no WebGL, or no scripts, the opening stays "flat": still
-// pictures, and the court links work as plain links.
+// reduced, or no scripts, the opening stays "flat": still pictures, and the
+// court links work as plain links.
 (() => {
   "use strict";
   const op = document.getElementById("op");
-  if (!op || typeof Courts === "undefined" || typeof startScene === "undefined") return;
+  if (!op || typeof startFrames !== "function") return;
   const $ = (id) => document.getElementById(id);
-  const ar = document.documentElement.lang === "ar";
-  const trip = $("op-trip"), stage = $("op-stage"), courts = $("op-courts"), grid = $("op-grid"), dlg = $("op-dlg");
-  const header = document.querySelector(".site-header");
-  const fill = op.querySelector(".op-prog i");
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let sport = "Football", only = "", world = null, viewer = null, seen = "";
   let frames = null;
   try { frames = op.dataset.frames ? JSON.parse(op.dataset.frames) : null; } catch { frames = null; }
-  const pictures = !!(frames && frames.sports && frames.sports[sport] && typeof startFrames === "function");
+  if (!frames || !frames.sports || !frames.sports.Football) return;   // no pictures: the stills in the markup
+  const trip = $("op-trip"), stage = $("op-stage"), courts = $("op-courts"), grid = $("op-grid"), dlg = $("op-dlg");
+  const header = document.querySelector(".site-header");
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let sport = "Football", only = "", world = null, viewer = null;
   const flat = () => op.classList.contains("flat");
+  const wide = () => stage.clientWidth > stage.clientHeight;
+  op.classList.add("op-js");
 
-  // ---- court pictures on the cards (painted, then turned on their side) ----
-  const pics = {};
-  const picture = (name) => {
-    const s = pics[name] ||= Courts.paint(name, 22), c = document.createElement("canvas");
-    c.width = s.height; c.height = s.width;
-    const g = c.getContext("2d"); g.translate(0, c.height); g.rotate(-Math.PI / 2); g.drawImage(s, 0, 0);
-    return c;
-  };
-  for (const card of grid.querySelectorAll(".op-card")) {
-    if (Courts.list[card.dataset.sport]) card.querySelector(".op-pic").append(picture(card.dataset.sport));
+  // ---- the stills and the masts in front of the name follow the sport ----
+  const pic = (path) => `img/opening/frames/${sport.toLowerCase()}/${path}?v=${frames.v}`;
+  function dress() {
+    const f = wide() ? "wide" : "phone";
+    $("op-front").src = pic(`front-${f}.webp`);
+    $("op-poster").src = pic(`${f}/000.webp`);
+    for (const m of op.querySelectorAll("[data-still]")) m.src = pic(`${f}/${m.dataset.still}.webp`);
+    for (const s of op.querySelectorAll(".op-stage source, .op-stills source")) s.remove();   // the script picks the shape now
   }
   function showOnly() {
     for (const card of grid.querySelectorAll(".op-card")) card.hidden = !!only && card.dataset.sport !== only;
     for (const b of $("op-filter").children) b.setAttribute("aria-pressed", String(b.dataset.sport === only));
   }
 
-  // ---- scroll -> journey ----
-  const caps = [[-1, 0.075], [0.41, 0.565], [0.775, 0.9], [0.925, 2]].map((r, i) => ({ r, el: $("op-cap" + i), on: null }));
-  function overlay(p, hour) {
+  // ---- scroll -> camera move ----
+  const caps = [[-1, 0.06], [0.87, 2]].map((r, i) => ({ r, el: $("op-cap" + i), on: null }));
+  const word = $("op-word"), front = $("op-front");
+  function overlay(p) {
     for (const c of caps) {
-      const [a, b] = c.r, o = Math.max(0, Math.min(1, (p - a) / 0.02, (b - p) / 0.02));
+      const [a, b] = c.r, o = Math.max(0, Math.min(1, (p - a) / 0.03, (b - p) / 0.03));
       if (o !== c.on) { c.on = o; c.el.style.opacity = o; c.el.style.visibility = o > 0.02 ? "visible" : "hidden"; }
     }
-    fill.style.transform = `scaleY(${p.toFixed(4)})`;
-    const m = Math.round(hour * 12) * 5, s = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-    if (s !== seen) { seen = s; $("op-time").textContent = ar ? `${op.dataset.evening} ${s}` : `${s} ${op.dataset.evening}`; }
+    // The name lifts away before the camera starts to move.
+    const w = Math.max(0, 1 - p / 0.045);
+    word.style.opacity = w; word.style.transform = `translateY(${(1 - w) * -36}px)`;
+    front.style.opacity = p > 0.05 ? 0 : 1;
   }
   const progress = () => {
     const top = trip.getBoundingClientRect().top;
@@ -77,21 +72,20 @@
   $("op-book").addEventListener("click", toCourts);
   op.querySelector(".op-skip").addEventListener("click", toCourts);
 
-  // ---- choosing a sport: the court, its light, and the cards below ----
+  // ---- choosing a sport: the court, the stills and the cards below ----
   $("op-sports").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-sport]"); if (!b) return;
     sport = only = b.dataset.sport;
     for (const x of $("op-sports").children) x.setAttribute("aria-pressed", String(x === b));
-    op.style.setProperty("--light", Courts.list[sport].light);
-    if (world) world.setSport(sport);
-    showOnly();
+    if (world && !flat()) world.setSport(sport);
+    dress(); showOnly();
   });
   $("op-filter").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-sport]"); if (!b) return;
     only = b.dataset.sport; showOnly();
   });
 
-  // ---- one court, turned by hand, then its real booking page ----
+  // ---- one court, turned by finger, then its real booking page ----
   grid.addEventListener("click", (e) => {
     const card = e.target.closest("a.op-card");
     if (!card || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !dlg.showModal) return;   // plain link otherwise
@@ -100,19 +94,17 @@
     $("op-dloc").textContent = card.dataset.loc;
     $("op-dprice").textContent = card.dataset.price;
     $("op-dbook").href = card.getAttribute("href");
+    $("op-view").dataset.sport = card.dataset.sport;      // its still shows until the ring arrives
     dlg.showModal(); dlg.scrollTop = 0;
-    if (world) { viewer = world.view($("op-view"), card.dataset.sport); $("op-hint").hidden = false; }
-    else {
-      $("op-hint").hidden = true;
-      const d = document.createElement("div"); d.className = "op-pic op-flatpic"; d.dataset.sport = card.dataset.sport;
-      d.append(picture(card.dataset.sport)); $("op-view").append(d);
-    }
+    if (!world) world = startFrames(stage, { data: frames });   // with the stills, just for the viewer
+    viewer = world.view($("op-view"), card.dataset.sport); $("op-hint").hidden = false;
   });
   $("op-close").addEventListener("click", () => dlg.close());
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener("close", () => {
-    $("op-view").querySelector(".op-flatpic")?.remove();
-    if (viewer) { viewer = null; world.unview(); world.setSport(sport, true); onScroll(true); }
+    if (!viewer) return;
+    viewer = null; world.unview();
+    if (flat()) { world.stop(); world = null; } else onScroll(true);
   });
   dlg.addEventListener("keydown", (e) => {
     const d = { ArrowLeft: -0.2, ArrowRight: 0.2 }[e.key];
@@ -120,40 +112,23 @@
   });
 
   // ---- start ----
-  const font = (px) => (ar ? `900 ${px}px Cairo, sans-serif` : `400 ${px}px Anton, Impact, sans-serif`);
-  function sign() { if (world) { world.setWord(op.dataset.word, font(420)); world.setBoards(op.dataset.word, font(82)); } }
   const goFlat = () => {
     op.classList.add("flat");
     if (header) header.classList.remove("on-dark");
-    if (world) { world.wake(false); world.canvas.remove(); world = null; }
+    if (world) { world.stop(); world = null; }
     if (dlg.open) dlg.close();
+    overlay(0);
   };
-  const load = (src) => new Promise((ok, no) => {
-    const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s);
-  });
+  dress();
+  let shape = wide();
+  addEventListener("resize", () => { if (wide() !== shape) { shape = wide(); dress(); } });
   if (calm.matches) return;                       // stills, as in the markup
   op.classList.remove("flat");
   caps[0].el.style.opacity = 1; caps[0].el.style.visibility = "visible";
-  onScroll();
-  (async () => {
-    try {
-      if (pictures) {
-        // The poster stays until the first picture is in, then the canvas fades over it.
-        world = startFrames(stage, { data: frames, onFrame: (p, h) => overlay(p, h), onReady: () => world?.canvas.classList.add("on"), onLost: goFlat });
-        world.setSport(sport, true); onScroll(true);
-        return;
-      }
-      if (typeof THREE === "undefined") await load("js/vendor/three.min.js");
-      await Promise.race([
-        Promise.all([document.fonts.load("900 100px Cairo", "وقتي"), document.fonts.load("400 100px Anton", "WAGTI 12")]),
-        new Promise((r) => setTimeout(r, 2500)),
-      ]);
-      world = startScene(stage, { onFrame: (p, h) => overlay(p, h), onLost: goFlat });
-      world.setSport(sport, true); sign(); world.warm(); onScroll(true);
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (world) world.canvas.classList.add("on"); }));
-    } catch (err) {
-      console.warn("3D is off:", err);
-      goFlat();
-    }
-  })();
+  world = startFrames(stage, {
+    data: frames, onFrame: (p) => { if (!viewer) overlay(p); },
+    onReady: () => world?.canvas.classList.add("on"), onLost: goFlat,
+  });
+  world.setSport(sport, true);
+  onScroll(true);
 })();

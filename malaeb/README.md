@@ -56,28 +56,25 @@ same limits apply: 10 minutes, 3 tries, 30 seconds between codes. Admin
 accounts are never reset by text message; on the server, run
 `php tools/set_password.php admin@example.com`.
 
-## The 3D opening
-The home page opens with a scroll journey in 3D: a floodlit court in front of
-the name, down through a clock made of courts, onto a night pitch, then to the
-real courts below, each a link to its booking page (shown first in a small
-3D viewer). It is drawn by code, `js/opening/scene.js` and `js/opening/courts.js`
-with three.js 0.160.1 (MIT, `js/vendor/three.min.js` and its licence), all
-served by the site itself, so the Content-Security-Policy stays as strict as
-before. three.js is only downloaded when the 3D will run. With motion reduced,
-no WebGL, or no scripts, the opening shows still pictures (`img/opening/`)
-instead, and the court links still work.
+## The opening
+The home page opens with a filmed camera move: a floodlit court at night stands
+in front of the name, then the scroll flies the camera down to the ball and up
+again over the pitch, then on to the real courts below. Each court card is a
+link to its booking page, shown first in a viewer you turn with a finger. Pick
+football, padel, basketball, volleyball or tennis to change the court.
 
-The opening can also play pre-rendered pictures instead of drawing live:
-`js/opening/frames.js` moves through one picture set per sport with the
-scroll (a portrait set for phones, a wide one for computers) and spins a
-"turn" set in the court viewer. Copy them to
-`img/opening/frames/<sport>/<phone|wide|turn>/000.webp, 001.webp ...`
-(sport in lower case). `includes/opening_frames.php` counts them on each
-load; a sport with both a phone and a wide set plays from the pictures, with
-no three.js download. Only the sport on screen is fetched, coarse to fine.
-Each address carries a version made from the files, and the folder's
-`.htaccess` serves `.webp` only, cached for a year, so new pictures reach
-everyone at once. With no pictures there, the live 3D stays.
+The move is pictures, rendered once per sport: `img/opening/frames/<sport>/`
+holds `phone/` and `wide/` (81 each, for tall and wide screens), `turn/` (48,
+the court from all round) and the masts cut out to stand in front of the name
+(`front-phone.webp`, `front-wide.webp`); `img/opening/` holds each sport's card
+picture and ball. `js/opening/frames.js` draws them on a canvas as you scroll.
+Only the sport on screen is downloaded: its first picture, then every 4th, then
+the ones between. `includes/opening_frames.php` counts the files and versions
+every address from them; the folder's `.htaccess` serves `.webp` only, cached for
+a year, so a new set reaches everyone at once. Every picture is a plain image
+from the site itself, so the Content-Security-Policy stays as strict as before.
+With motion reduced, or no scripts, the opening shows still pictures instead,
+and the court links still work.
 
 ## Arabic / English
 The whole site is bilingual. The switch in the top bar (العربية / English)
@@ -152,8 +149,8 @@ malaeb/
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
-  js/opening.js  js/opening/  js/vendor/three.min.js  img/opening/   # the 3D opening
-  includes/opening_frames.php  img/opening/frames/            # its pre-rendered pictures, when present
+  js/opening.js  js/opening/frames.js  img/opening/   # the opening (its pictures: img/opening/frames/)
+  includes/opening_frames.php                        # counts and versions those pictures
 ```
 
 ## How the security pieces fit together

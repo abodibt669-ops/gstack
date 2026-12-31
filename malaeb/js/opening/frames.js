@@ -1,141 +1,163 @@
-// js/opening/frames.js — the opening as pre-rendered pictures.
+// js/opening/frames.js — the opening's camera move, as pictures.
 //
-// Instead of drawing the journey live (scene.js + three.js), this plays a set
-// of still pictures moved by the scroll, one set per sport, with a phone set
-// (portrait) and a computer set (wide), plus a "turn" set per court that the
-// visitor spins with a finger in the court viewer.
+// The owner's opening is a filmed-looking camera move rendered once per sport
+// and stored as 81 pictures; the scroll moves through them, so it looks the
+// same on every phone and costs little battery. Each court also has 48
+// pictures from all round, turned by finger in the court viewer.
 //
-// The pictures live in img/opening/frames/<sport>/<phone|wide|turn>/000.webp,
-// 001.webp ... The server counts them (includes/opening_frames.php) and puts
-// the counts and a version on the page; the version goes on every address, so
-// the pictures can be cached for a year and still change the day new ones land.
+//   img/opening/frames/<sport>/phone/000.webp ... 080.webp   tall screens
+//   img/opening/frames/<sport>/wide/000.webp  ... 080.webp   wide screens
+//   img/opening/frames/<sport>/turn/000.webp  ... 047.webp   the viewer
 //
-// Only the sport on screen is downloaded, coarse to fine (every 16th picture
-// first, then the ones between), so the scroll works from the first second and
-// sharpens as the rest arrive. Changing sport drops what was still on its way.
+// The server counts them (includes/opening_frames.php) and puts the counts and
+// a version on the page; the version is on every address, so the pictures are
+// cached for a year (img/opening/frames/.htaccess) and still change the day new
+// ones land. Every picture is a plain same-site image: nothing else is fetched,
+// so the Content-Security-Policy stays as it is.
 //
-// startFrames(stage, { data, onFrame, onReady, onLost }) returns the same handle as
-// startScene, so js/opening.js drives either one the same way.
+// Only the sport on screen is downloaded: its first picture at once, then a
+// rough pass over the whole move (every 4th), then the ones between. Changing
+// sport cross-fades to the new court and drops what the old one still had on
+// its way, so one sport is in memory at a time.
+//
+// startFrames(stage, { data, onFrame, onReady, onLost }) returns
+// { canvas, setSport, setProgress, wake, view, unview, ... }.
 function startFrames(stage, opt) {
   "use strict";
-  const D = opt.data, base = "img/opening/frames/";
+  opt = opt || {};
+  const D = opt.data, HOLD = [0.055, 0.93], KEY = 2;   // the film runs between these two points of the scroll
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-  const ease = (t) => t * t * (3 - 2 * t);
-  const url = (s, f, i) => `${base}${s.toLowerCase()}/${f}/${String(i).padStart(3, "0")}.webp?v=${D.v}`;
-  const formFor = (el) => (el.clientHeight > el.clientWidth ? "phone" : "wide");
-
-  const canvas = document.createElement("canvas");
+  const canvas = document.createElement("canvas"), g = canvas.getContext("2d", { alpha: false });
   canvas.setAttribute("aria-hidden", "true");
-  stage.appendChild(canvas);
-  const g = canvas.getContext("2d");
+  stage.prepend(canvas);
 
-  // ---- one set of pictures, loading ----
-  function order(n) {                             // 0, last, every 16th, every 8th ... every one
-    const out = [0, n - 1], seen = new Set(out);
-    for (let step = 16; step >= 1; step >>= 1) for (let i = 0; i < n; i += step) if (!seen.has(i)) { seen.add(i); out.push(i); }
-    return out.filter((i) => i >= 0 && i < n);
+  // ---- pictures ----
+  const ORDER = [(i) => i === 0, (i) => i % 4 === 0, (i) => i % 4 === 2, (i) => i % 2 === 1];
+  const reels = {};
+  const formOf = () => (stage.clientWidth > stage.clientHeight ? "wide" : "phone");
+  const url = (sport, form, i) => `img/opening/frames/${sport.toLowerCase()}/${form}/${String(i).padStart(3, "0")}.webp?v=${D.v}`;
+  function reel(sport, form) {
+    const id = `${sport}/${form}`;
+    if (!reels[id]) {
+      const n = D.sports[sport]?.[form] || 0;
+      reels[id] = { id, sport, form, n, pics: Array.from({ length: n }, () => new Image()), started: false, live: true, first: null };
+    }
+    return reels[id];
   }
-  function load(sport, form, onFirst) {
-    const n = D.sports[sport]?.[form] || 0, set = { sport, form, n, img: new Array(n), ready: new Uint8Array(n), live: true };
-    const queue = order(n);
-    let busy = 0, first = true;
+  function fetchReel(r, onFirst) {
+    if (r.started) return;
+    r.started = true;
+    const queue = [], seen = new Set();
+    for (const inPass of (r.form === "turn" ? [(i) => i % 2 === 0, (i) => i % 2 === 1] : ORDER))
+      for (let i = 0; i < r.n; i++) if (inPass(i) && !seen.has(i)) { seen.add(i); queue.push(i); }
+    let busy = 0;
     const next = () => {
-      while (set.live && busy < 4 && queue.length) {
-        const i = queue.shift(), im = new Image();
-        busy++; im.decoding = "async";
-        im.onload = () => { busy--; if (!set.live) return; set.img[i] = im; set.ready[i] = 1; if (first) { first = false; onFirst?.(true); } paint(); next(); };
-        im.onerror = () => { busy--; if (first && i === 0) { first = false; onFirst?.(false); } next(); };
-        im.src = url(sport, form, i);
+      while (r.live && busy < 6 && queue.length) {
+        const i = queue.shift(), m = r.pics[i];
+        busy++; m.decoding = "async";
+        m.onload = () => { busy--; if (!r.live) return; m.ready = true; if (i === queue0) onFirst?.(true); dirty = true; wakeUp(); next(); };
+        m.onerror = () => { busy--; if (!r.live) return; if (i === queue0) onFirst?.(false); next(); };
+        m.src = url(r.sport, r.form, i);
       }
     };
+    const queue0 = queue[0];
     next();
-    set.stop = () => { set.live = false; queue.length = 0; };
-    return set;
+    r.stop = () => { r.live = false; queue.length = 0; for (const m of r.pics) if (!m.ready) m.removeAttribute("src"); };
   }
-  // The nearest picture that has arrived.
-  function pick(set, x) {
-    if (!set || !set.n) return null;
-    const want = clamp(Math.round(x), 0, set.n - 1);
-    for (let d = 0; d < set.n; d++) {
-      if (set.ready[want - d]) return set.img[want - d];
-      if (set.ready[want + d]) return set.img[want + d];
-    }
-    return null;
+  function drop(r) { r.stop?.(); delete reels[r.id]; }
+  function near(r, f) {                                   // the closest picture that has arrived
+    const i = Math.round(f);
+    for (let d = 0; d < r.n; d++) { if (r.pics[i - d]?.ready) return i - d; if (r.pics[i + d]?.ready) return i + d; }
+    return -1;
   }
 
-  // ---- drawing (cover-fit, only when something changed) ----
-  let sport = "Football", journey = null, turn = null, viewing = null, target = 0, shown = 0, raf = 0, awake = true, still = false, lastDrawn = null;
+  // ---- drawing ----
+  let sport = null, old = null, fade = 1, target = 0, shown = 0, idle = 0, viewing = null, awake = true, dirty = true, raf = 0, last = 0, told = false;
+  const box = () => (viewing ? viewing.el : stage);
+  const filmFrame = (p, n) => clamp((p - HOLD[0]) / (HOLD[1] - HOLD[0])) * (n - 1);
   function size() {
-    const box = viewing ? viewing.el : stage, r = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round((box.clientWidth || stage.clientWidth) * r)), h = Math.max(1, Math.round((box.clientHeight || stage.clientHeight) * r));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; lastDrawn = null; }
+    const b = box(), dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(b.clientWidth * dpr)); canvas.height = Math.max(1, Math.round(b.clientHeight * dpr)); dirty = true;
   }
-  function draw(im) {
-    if (!im || im === lastDrawn) return;
-    lastDrawn = im;
-    const cw = canvas.width, ch = canvas.height, s = Math.max(cw / im.naturalWidth, ch / im.naturalHeight);
-    const w = im.naturalWidth * s, h = im.naturalHeight * s;
-    g.drawImage(im, (cw - w) / 2, (ch - h) / 2, w, h);
-  }
-  function paint() {
-    if (viewing && turn.n) draw(pick(turn, ((viewing.a % 1) + 1) % 1 * turn.n));
-    else if (viewing) draw(pick(journey, 0));
-    else if (journey) draw(pick(journey, shown * (journey.n - 1)));
+  function paint(r, f, alpha) {
+    if (!r) return false;
+    const i = near(r, f); if (i < 0) return false;
+    const m = r.pics[i], W = canvas.width, H = canvas.height, s = Math.max(W / m.naturalWidth, H / m.naturalHeight), w = m.naturalWidth * s, h = m.naturalHeight * s;
+    g.globalAlpha = alpha; g.drawImage(m, (W - w) / 2, (H - h) / 2, w, h); g.globalAlpha = 1;
+    return true;
   }
   function frame(now) {
     raf = 0;
-    const dt = Math.min(100, now - (frame.last || now - 16)); frame.last = now;
-    shown += (target - shown) * (1 - Math.exp(-dt / 85)); if (Math.abs(target - shown) < 0.00004) shown = target;
-    if (viewing && !viewing.held && !still) viewing.a += dt * 0.00003;
-    paint();
-    opt.onFrame?.(shown, 7 + 3 * ease(clamp((shown - 0.42) / 0.13)));
-    if (awake && (shown !== target || viewing)) raf = requestAnimationFrame(frame);
+    const dt = Math.min(80, now - last || 16); last = now;
+    let more = false;
+    if (viewing) {
+      const r = viewing.reel;
+      if (!viewing.held) { viewing.a += dt * 0.0045; more = true; }
+      if (r.n) { const a = ((viewing.a % r.n) + r.n) % r.n; paint(r, Math.floor(a) % r.n, 1); }
+    } else if (sport) {
+      const cur = reel(sport, formOf());
+      // Ease after the finger; once it rests, settle on the nearest fully rendered view.
+      let goal = filmFrame(target, cur.n || 81);
+      idle = Math.abs(goal - shown) < 1.2 ? idle + dt : 0;
+      if (idle > 140) goal = Math.round(goal / KEY) * KEY;
+      const step = (goal - shown) * (1 - Math.exp(-dt / (idle > 140 ? 170 : 75)));
+      if (Math.abs(goal - shown) > 0.02) { shown += step; more = true; } else shown = goal;
+      if (idle <= 140) more = true;
+      if (fade < 1) { if (near(cur, shown) >= 0) fade = Math.min(1, fade + dt / 520); more = true; }   // wait for the new court's first picture
+      const ok = fade < 1 && old ? (paint(old, shown, 1), paint(cur, shown, fade * fade * (3 - 2 * fade))) : paint(cur, shown, 1);
+      if (!ok && old) paint(old, shown, 1);
+      if (ok && fade >= 1 && old) { drop(old); old = null; }
+    }
+    dirty = false;
+    opt.onFrame?.(target);
+    if (awake && more) wakeUp();
   }
-  const kick = () => { if (awake && !raf) { frame.last = 0; raf = requestAnimationFrame(frame); } };
+  function wakeUp() { if (awake && !raf) raf = requestAnimationFrame(frame); }
 
-  function setSport(name, jump) {
+  function setSport(name, instant) {
     if (!D.sports[name]) return;
-    const form = formFor(stage);
-    if (journey && journey.sport === name && journey.form === form) return;
-    const first = !journey;
-    journey?.stop();                              // what was still on its way for the last sport
+    const form = formOf();
+    if (name === sport && reels[`${name}/${form}`]) return;
+    if (old) drop(old);
+    old = sport ? reel(sport, form) : null;
     sport = name;
-    // The canvas keeps the last picture until the new sport's first one is in.
-    journey = load(name, form, (ok) => { if (ok) { lastDrawn = null; paint(); if (first) opt.onReady?.(); } else if (first) opt.onLost?.(); });
-    if (jump) shown = target;
-    kick();
+    fetchReel(reel(name, form), (ok) => {
+      if (told) return;
+      told = true;
+      if (ok) opt.onReady?.(); else opt.onLost?.();      // no first picture: the stills instead
+    });
+    fade = instant || !old ? 1 : 0;
+    if (fade === 1 && old) { drop(old); old = null; }
+    dirty = true; wakeUp();
   }
 
-  let sw = stage.clientWidth, sh = stage.clientHeight;
+  let was = formOf();
   new ResizeObserver(() => {
-    const w = stage.clientWidth, h = stage.clientHeight;
-    if (w && (w !== sw || Math.abs(h - sh) > 2)) { sw = w; sh = h; size(); if (journey && journey.form !== formFor(stage)) { journey.stop(); journey = null; setSport(sport, true); } paint(); }
+    size();
+    if (!viewing && sport && formOf() !== was) { const before = reels[`${sport}/${was}`]; was = formOf(); fetchReel(reel(sport, was)); if (before) drop(before); }
+    wakeUp();
   }).observe(stage);
   size();
 
   return {
     canvas, setSport, get sport() { return sport; },
-    setWord() {}, setBoards() {}, warm() {},       // the name and boards are in the pictures
-    wake(on) { awake = on; if (on) kick(); },
-    setProgress(p, jump) { target = clamp(p); if (jump) shown = target; kick(); },
-    still(p) { still = true; target = shown = clamp(p); paint(); },
-    // The court viewer: a ring of pictures around one court, turned by finger.
+    wake(on) { awake = on; if (on) { last = 0; wakeUp(); } },
+    setProgress(p, jump) { target = clamp(p); idle = 0; if (jump && sport) shown = filmFrame(target, reel(sport, formOf()).n || 81); wakeUp(); },
+    // One court, turned by finger, inside another element.
     view(el, name) {
-      const n = D.sports[name]?.turn || 0;
-      viewing = { el, a: 0, held: false }; el.appendChild(canvas); size(); lastDrawn = null;
-      turn = n ? load(name, "turn") : { n: 0 };
-      if (!n && journey?.sport !== name) { journey?.stop(); journey = load(name, formFor(stage)); }   // no ring: the court's first picture
-      let s = null; const v = viewing;
+      const r = reel(name, "turn");
+      viewing = { el, reel: r, a: 3, held: false }; el.appendChild(canvas); size(); fetchReel(r); awake = true; wakeUp();
+      const v = viewing; let s = null;
       canvas.onpointerdown = (e) => { s = [e.clientX, v.a]; v.held = true; canvas.setPointerCapture(e.pointerId); };
-      canvas.onpointermove = (e) => { if (s) { v.a = s[1] - (e.clientX - s[0]) / Math.max(200, el.clientWidth * 1.4); kick(); } };
+      canvas.onpointermove = (e) => { if (s) { v.a = s[1] + (e.clientX - s[0]) * 0.11; wakeUp(); } };
       canvas.onpointerup = canvas.onpointercancel = () => { s = null; };
-      awake = true; kick();                       // the journey may be asleep below the fold
-      return { nudge(d) { v.held = true; v.a += d / (2 * Math.PI); kick(); } };
+      return { nudge(d) { v.held = true; v.a += d * 8; wakeUp(); } };
     },
     unview() {
-      viewing = null; turn?.stop?.(); turn = null;
-      canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null;
-      stage.appendChild(canvas); size(); lastDrawn = null; paint();
+      if (viewing) drop(viewing.reel);                  // the ring is only kept while it is open
+      viewing = null; canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null;
+      stage.prepend(canvas); size(); wakeUp();
     },
+    stop() { awake = false; if (raf) cancelAnimationFrame(raf); raf = 0; for (const k in reels) drop(reels[k]); old = null; canvas.remove(); },
   };
 }

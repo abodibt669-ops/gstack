@@ -44,7 +44,7 @@ $stats = $conn->query(
           WHERE status = 'available' AND is_published = 1)                                 AS from_price"
 )->fetch_assoc();
 
-// The 3D opening: every listed court (under maintenance too, shown as such),
+// The opening: every listed court (under maintenance too, shown as such),
 // each card a real link to its booking page, plus the sport pickers.
 $openingCards = '';
 $all = $conn->query(
@@ -68,10 +68,19 @@ foreach (SPORTS as $i => $s) {
     $filterButtons .= '<button type="button" data-sport="' . e($s) . '" aria-pressed="false">' . e(__($s)) . '</button>';
 }
 
+// The opening's still pictures for the first paint, the football court (the
+// script swaps them when another sport is picked), with the files' version.
+$frames = opening_frames();
+$pic = fn(string $f): string => 'img/opening/frames/football/' . $f . '?v=' . ($frames['v'] ?? '');
+
 $content = view('index.html', [
     'opening_cards'  => raw($openingCards),
-    // the pre-rendered pictures, once they are in img/opening/frames/ (else the 3D)
-    'opening_frames' => ($frames = opening_frames()) ? json_encode($frames) : '',
+    // the opening's pictures, counted and versioned (includes/opening_frames.php)
+    'opening_frames' => $frames ? json_encode($frames) : '',
+    'still_phone' => $pic('phone/000.webp'), 'still_wide' => $pic('wide/000.webp'),
+    'front_phone' => $pic('front-phone.webp'), 'front_wide' => $pic('front-wide.webp'),
+    'ball_phone'  => $pic('phone/052.webp'), 'ball_wide'  => $pic('wide/052.webp'),
+    'end_phone'   => $pic('phone/080.webp'), 'end_wide'   => $pic('wide/080.webp'),
     'sport_buttons'  => raw($sportButtons),
     'filter_buttons' => raw($filterButtons),
     'sport_options' => raw($sportOptions),

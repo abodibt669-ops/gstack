@@ -59,9 +59,7 @@ foreach (array_merge($templates, $scripts) as $f) {
     $src = file_get_contents($f);
     if (preg_match('/<script[^>]*\bsrc="(?:https?:)?\/\//i', $src) || preg_match('/\bload\(\s*["\'](?:https?:)?\/\//', $src)) $remote[] = $rel($f);
 }
-check('every script comes from this site, three.js included (js/vendor/), none from a CDN', [], $remote);
-check('three.js is here, with its licence', [true, true],
-    [is_file("$root/js/vendor/three.min.js"), is_file("$root/js/vendor/three-LICENSE.txt")]);
+check('every script comes from this site, none from a CDN', [], $remote);
 
 // ---------------------------------------------------------------
 echo "\nForms and access\n";
@@ -196,15 +194,28 @@ check('the server lists only complete picture sets, counted from 000 with no gap
 file_put_contents("$tmp/football/wide/001.webp", 'changed picture');
 check('changed pictures get a new version, so a year of caching never serves an old one',
     true, ($a['v'] ?? '') !== (opening_frames($tmp)['v'] ?? ''));
-check('no pictures: nothing is listed and the opening stays the live 3D one',
+check('no pictures: nothing is listed (the opening keeps its stills)',
     [], opening_frames("$tmp/none"));
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) {
     $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
 }
 rmdir($tmp);
 $fjs = (string)file_get_contents("$root/js/opening/frames.js");
-check('the picture player asks this site only, by versioned address',
-    [true, false], [str_contains($fjs, 'const D = opt.data, base = "img/opening/frames/"') && str_contains($fjs, '.webp?v=${D.v}'), (bool)preg_match('#https?://#', $fjs)]);
+check('the picture player asks this site only, by versioned address, with no blob: or data: pictures',
+    [true, false, false],
+    [str_contains($fjs, '`img/opening/frames/${sport.toLowerCase()}/${form}/${String(i).padStart(3, "0")}.webp?v=${D.v}`'),
+     (bool)preg_match('#https?://#', $fjs), (bool)preg_match('/createObjectURL|atob\(|data:image/', $fjs)]);
+$want = [];
+foreach (SPORTS as $s) $want[$s] = ['phone' => 81, 'wide' => 81, 'turn' => 48];
+check("the owner's pictures are all here: 81 a court for phones and for computers, 48 to turn it",
+    $want, opening_frames()['sports'] ?? null);
+$missing = [];
+foreach (SPORTS as $s) {
+    $l = strtolower($s);
+    foreach (["img/opening/frames/$l/front-phone.webp", "img/opening/frames/$l/front-wide.webp", "img/opening/card-$l.jpg", "img/opening/ball-$l.jpg"] as $f)
+        if (!is_file("$root/$f")) $missing[] = $f;
+}
+check('every sport has its masts cut-out, card picture and ball', [], $missing);
 
 // ---------------------------------------------------------------
 echo "\n" . str_repeat('-', 46) . "\n";
