@@ -72,6 +72,19 @@ check('no points, no discount', [0, 0], points_discount(0, 6000));
 check('stars round to the nearest whole star', ['★★★★☆', '★★★☆☆'], [stars_text(4.4), stars_text(2.6)]);
 check('every sport has positions to choose from', SPORTS, array_keys(PLAYER_POSITIONS));
 
+// ---------------------------------------------------------------
+echo "\nTournaments (includes/tournaments.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/tournaments.php';
+check('places left: paid and being paid both count', [5, 0, 0], [tournament_spots_left(8, 2, 1), tournament_spots_left(8, 8, 0), tournament_spots_left(8, 7, 3)]);
+$t = ['status' => 'open', 'register_by' => '2027-01-10 20:00:00'];
+check('registration is open until it closes, then not', [true, false, false],
+    [tournament_open($t, new DateTimeImmutable('2027-01-10 19:59')), tournament_open($t, new DateTimeImmutable('2027-01-10 20:00')),
+     tournament_open(['status' => 'cancelled'] + $t, new DateTimeImmutable('2027-01-01'))]);
+check('a tournament has at most 16 teams by default', 16, TOURNAMENT_MAX_TEAMS);
+check('after logging in, a player can be brought back to a tournament page too', [true, false],
+    [return_to_ok('tournament.php?id=12'), return_to_ok('tournament.php?id=12&x=//evil')]);
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

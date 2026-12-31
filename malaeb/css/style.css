@@ -449,6 +449,15 @@ html[dir="rtl"] .back-link::before{content:"→ "}
 .invite-notice{background:#d6e4ff}
 @media(max-width:560px){.need-row{flex-direction:column}}
 
+/* ---------- TOURNAMENTS (tournaments.php, tournament.php, owner/tournaments.php) ---------- */
+.tournament-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.tournament-card{display:grid;gap:6px;padding:20px;color:var(--ink)}
+.tournament-card h3{color:var(--pitch);margin:4px 0 0;font-size:22px}
+.tournament-card .sport-tag{justify-self:start}
+.tournament-foot{margin-top:6px}
+.footer-link{color:var(--volt);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){.nav-links .nav-optional{display:none}}
+
 /* ---------- OPENING (index.html, js/opening.js, js/opening/frames.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest
    of the site. The camera move is pictures drawn on a canvas; "flat" = still

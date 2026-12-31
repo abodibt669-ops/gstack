@@ -1,0 +1,7 @@
+<form method="POST" action="tournament.php?id={{id}}">
+  {{csrf}}
+  <input type="hidden" name="id" value="{{id}}">
+  <label for="team_name">{{t:Your team's name}}</label>
+  <input type="text" id="team_name" name="team_name" maxlength="60" required>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Register and pay}} {{fee}} {{t:SAR}}</button></div>
+</form>

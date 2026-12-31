@@ -113,7 +113,7 @@ function render_page(string $title, Html $content, string $base = ''): void {
         header('Vary: Cookie, Accept-Language');
     }
     // A time this customer was waiting for has come free (includes/waitlist.php).
-    global $conn;
+    global $conn;   // (also read by the nav, for the tournaments link)
     $notice = (isLoggedIn() && $conn instanceof mysqli && function_exists('waitlist_notice_html') && groups_ready($conn))
         ? waitlist_notice_html($conn, $base) : '';
     // A team that needs this player has invited them (includes/requests.php).
@@ -128,6 +128,10 @@ function render_page(string $title, Html $content, string $base = ''): void {
         'dir'      => lang_dir(),
         'lang_switch' => raw($langSwitch),
         'nav_auth' => raw($navAuth),
+        'nav_extra'=> raw(($conn instanceof mysqli && function_exists('tournaments_ready') && tournaments_ready($conn))
+            ? '<li class="nav-optional"><a href="' . e($base) . 'tournaments.php">' . e(__('Tournaments')) . '</a></li>' : ''),
+        'footer_extra' => raw(($conn instanceof mysqli && function_exists('tournaments_ready') && tournaments_ready($conn))
+            ? '<p><a class="footer-link" href="' . e($base) . 'tournaments.php">' . e(__('Tournaments')) . '</a></p>' : ''),
         'content'  => $content,
         'notice'   => raw($notice),
     ]);

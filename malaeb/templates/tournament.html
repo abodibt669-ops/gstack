@@ -1,0 +1,23 @@
+<section class="section container">
+  <div class="card form-card group-card">
+    <a class="back-link" href="tournaments.php">{{t:Tournaments}}</a>
+    <span class="sport-tag">{{sport}} · {{t:Tournament}}</span>
+    <h1><bdi>{{name}}</bdi></h1>
+    <p class="muted"><bdi>{{court}}</bdi> · <bdi>{{location}}</bdi></p>
+    {{alerts}}
+    <dl class="group-facts">
+      <div><dt>{{t:Date}}</dt><dd>{{date}}</dd></div>
+      <div><dt>{{t:Time}}</dt><dd>{{time}}</dd></div>
+      <div><dt>{{t:Teams}}</dt><dd>{{size}}</dd></div>
+      <div><dt>{{t:Entry fee}}</dt><dd>{{fee}} {{t:SAR}}</dd></div>
+    </dl>
+    <p class="group-deadline">{{t:Registration closes}} <strong>{{register_by}}</strong></p>
+    <div class="group-progress">
+      <p><strong>{{paid}}</strong> {{t:of}} <strong>{{max}}</strong> {{t:teams in}}</p>
+      <progress max="{{max}}" value="{{paid}}">{{paid}} / {{max}}</progress>
+      <ul class="group-payers">{{teams}}</ul>
+    </div>
+    <div class="group-actions">{{action}}</div>
+    <p class="form-hint">{{t:The team's captain pays the whole entry fee in Wagti. A team is in once its fee is paid.}}</p>
+  </div>
+</section>

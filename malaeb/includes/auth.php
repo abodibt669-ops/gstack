@@ -118,7 +118,7 @@ function home_for_role(string $role): string {
 // that one kind of address is accepted, so this can never send anyone to
 // another site or to a page of an attacker's choosing.
 function return_to_ok(string $path): bool {
-    return (bool)preg_match('#^group\.php\?t=[0-9a-f]{32}$#', $path);
+    return (bool)preg_match('#^(group\.php\?t=[0-9a-f]{32}|tournament\.php\?id=[1-9][0-9]{0,9})$#', $path);
 }
 
 function remember_return_to(string $path): void {
