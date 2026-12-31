@@ -228,6 +228,49 @@ the visitor's own district and lead sport, with a choice of any other.
 Both need `migrations/016_open_matches_and_ranking.sql` (and 005, 008, 015); links
 to them are on the player card and in the footer, for signed-in players.
 
+## Teams and team challenges
+A player makes a team (`teams.php`): a name and a sport; it plays for the
+captain's district. The captain invites friends, who join by saying yes (up to
+10 players, so both teams fit one group booking). A team's level is the average
+of its players' levels.
+
+On the team page (`team.php`) the captain challenges a team of the same sport at
+a level within 12 of theirs, their district's teams first, choosing a court and
+a time. The other captain accepts or declines (they get a text). Once accepted,
+the challenger books it in one tap: the booking page opens with that court and
+time and both teams' players, as one group booking, and everyone pays their share
+from their team page as usual. After the game each captain says who won; **the
+result counts only when both say the same** (until then nothing counts, and
+either can change their answer).
+
+**Team ranking** (`ranking.php`, Teams): the teams of a district in a sport, by
+points from agreed results (3 a win, 1 a draw, 0 a loss), then wins, then level.
+A win moves the team up.
+
+## Friends, players near you, block and report
+Around sport, so players get to know each other through playing:
+
+- **Friends** (`friends.php`): after playing together, a player can add another
+  as a friend; it counts once the other says yes. Friends can invite each other
+  to a game that still has places (the same invite as «ناقصنا لاعب»: a text and a
+  note on the site) and to a team.
+- **Players near you** (`nearby.php`): players in or near your district (10 km)
+  who take invites, at a level close to yours in a sport (the same rule as open
+  matches), closest level first; you can invite them to your game.
+- **What others see:** first name, district, sport, position, level and the card.
+  Never a phone number, family name or email.
+- **Block** (on a player's card): no friend request, invite, team invite, open
+  match or challenge between the two, and neither appears in the other's lists or
+  rankings. Unblock from Friends.
+- **Report** (on a player's card): a reason and a note go to the admin
+  (`admin/reports.php`); the player is not told who reported them.
+
+**Every sport:** open matches, the district rankings, players near you, teams
+and challenges work the same way for football, padel, basketball, volleyball and
+tennis.
+
+Needs `migrations/017_friends_teams_challenges.sql` (and 005, 008, 009, 015, 016).
+
 ## Small tournaments
 An owner opens a tournament on one of their courts (`owner/tournaments.php`):
 name, date and time, players per team, number of teams, entry fee per team,
@@ -320,7 +363,9 @@ All in the environment, read by `config/features.php` (and `config/groups.php`):
 | `WAGTI_WEEKLY_MAX_WEEKS` | `12` | the longest weekly booking |
 | `WAGTI_TOURNAMENT_MAX_TEAMS` | `16` | the most teams in one tournament |
 | `WAGTI_OPEN_MATCH_BAND` | `12` | how close a level must be to join an open match |
-| `WAGTI_RANKING_SIZE` | `20` | players listed in a district ranking |
+| `WAGTI_RANKING_SIZE` | `20` | players (or teams) listed in a district ranking |
+| `WAGTI_TEAM_MIN` / `WAGTI_TEAM_MAX` | `2` / `10` | players a team needs to challenge, and the most it can have |
+| `WAGTI_TEAMS_PER_PLAYER` | `5` | teams one player can be in |
 
 The refund policy is decided; its numbers are settings too, so they can be tuned:
 
@@ -345,7 +390,8 @@ The numbers page:
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
-`014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`); until one has run, that feature
+`014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`,
+`017_friends_teams_challenges.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 

@@ -41,7 +41,8 @@ registration fails with a fatal error, and without curl live payments fail.
   `014_player_card_details.sql` (photo, foot/hand and a line on the player card),
   `015_player_skills.sql` (six skill ratings per sport; also removes any birth date kept by an
   earlier copy of 014), `016_open_matches_and_ranking.sql` (open matches by level, the district
-  ranking).
+  ranking), `017_friends_teams_challenges.sql` (friends, block and report, teams and team
+  challenges). Reports from players appear in Admin → Reports; someone should read them.
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
