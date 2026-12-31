@@ -32,6 +32,12 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 try {
     $conn = new mysqli($DB_HOST, $DB_USER, $DB_PASS, $DB_NAME);
     $conn->set_charset('utf8mb4');
+    // The database's own clock in Riyadh time too (no daylight saving there),
+    // so NOW() in a query and the booking times it is compared with mean the
+    // same moment. A server left on UTC otherwise thinks every booking starts
+    // three hours later than it does: a time that has begun still looks free
+    // to change, and a payment hold lasts three hours too long.
+    $conn->query("SET time_zone = '+03:00'");
 } catch (mysqli_sql_exception $e) {
     // Log the real reason for us; show the visitor something that does not name
     // the database, the host, or the user account.
