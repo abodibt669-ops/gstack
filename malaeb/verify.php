@@ -31,7 +31,7 @@ if (!$user) {
 // Already confirmed (a second tab finished first): nothing left to prove.
 if ($user['phone_verified_at'] !== null) {
     loginUser($user);
-    redirect(home_for_role($user['role']));
+    redirect(after_login($user['role']));
 }
 
 if (isPost()) {
@@ -66,7 +66,7 @@ if (isPost()) {
         }
         if ($verdict['result'] === 'ok') {
             loginUser($user);
-            $next = home_for_role($user['role']);
+            $next = after_login($user['role']);
             code_screen_reply([
                 'result'  => 'ok',
                 'good'    => true,

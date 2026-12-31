@@ -58,7 +58,7 @@ if (isPost()) {
                 'full_name' => $name,
                 'role'      => 'customer',
             ]);
-            redirect('courts.php');
+            redirect(after_login('customer'));
         } catch (mysqli_sql_exception $e) {
             if ($e->getCode() === 1062) {   // duplicate entry
                 $error = __("This email is already registered. Try logging in.");

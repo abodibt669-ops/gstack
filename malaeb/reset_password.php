@@ -28,7 +28,7 @@ if (isPost()) {
     if ($error === '') {
         reset_complete($conn, $user, $pass);
         flash('success', __('Your password was changed and you are signed in. Any other device signed in to this account was signed out.'));
-        redirect(home_for_role($user['role']));
+        redirect(after_login($user['role']));
     }
 }
 

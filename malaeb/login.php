@@ -56,7 +56,7 @@ if (isPost()) {
 
             loginUser($user);
             audit('login.ok');
-            redirect(home_for_role($user['role']));
+            redirect(after_login($user['role']));
         }
 
         login_failed($conn, $email);

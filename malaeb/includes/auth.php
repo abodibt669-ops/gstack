@@ -113,6 +113,24 @@ function home_for_role(string $role): string {
     return ['admin' => 'admin/dashboard.php', 'owner' => 'owner/dashboard.php'][$role] ?? 'courts.php';
 }
 
+// A page that needs an account first (a friend opening a group booking link)
+// leaves its address here, and logging in (or signing up) returns to it. Only
+// that one kind of address is accepted, so this can never send anyone to
+// another site or to a page of an attacker's choosing.
+function return_to_ok(string $path): bool {
+    return (bool)preg_match('#^group\.php\?t=[0-9a-f]{32}$#', $path);
+}
+
+function remember_return_to(string $path): void {
+    if (return_to_ok($path)) $_SESSION['return_to'] = $path;
+}
+
+function after_login(string $role): string {
+    $to = (string)($_SESSION['return_to'] ?? '');
+    unset($_SESSION['return_to']);
+    return return_to_ok($to) ? $to : home_for_role($role);
+}
+
 function logoutUser(): void {
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
