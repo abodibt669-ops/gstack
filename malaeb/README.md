@@ -24,6 +24,7 @@ php tests/i18n_tests.php
 php tests/otp_tests.php
 php tests/security_tests.php
 php tests/reset_tests.php
+php tests/group_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
@@ -55,6 +56,54 @@ codes and sign-up codes are separate (one never works for the other), and the
 same limits apply: 10 minutes, 3 tries, 30 seconds between codes. Admin
 accounts are never reset by text message; on the server, run
 `php tools/set_password.php admin@example.com`.
+
+## Group booking (الحجز الجماعي)
+On the booking page, "Who pays?" can split the price between 2 and 20 players.
+The organiser pays their own share first; then the slot is held and they get a
+link (`group.php?t=...`) to send to friends, with a copy button and WhatsApp.
+Each friend opens it, logs in or signs up (and lands back on the link), and
+pays their own share through the same checkout as any booking. When every
+place is paid for, the booking is confirmed. The organiser can also pay for
+all the places still open at once. Everyone who paid sees the booking in My
+Bookings; it cannot be moved, only cancelled by the organiser (players are
+told by text).
+
+Shares are equal; the organiser's takes the few halalas of rounding, so they
+always add up to the price. A friend's unfinished payment keeps their place
+for 15 minutes, like an unpaid booking keeps its slot, so two friends can
+never pay for the same last place.
+
+**When friends don't pay in time** (`config/groups.php`, set in the
+environment):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `WAGTI_GROUP_PAY_HOURS` | `24` | how long friends have, never later than an hour before the game |
+| `WAGTI_GROUP_UNPAID` | `organizer` | `organizer`: after the deadline the organiser is texted and has extra time to pay for the open places, then the booking is cancelled. `cancel`: cancelled at the deadline. |
+| `WAGTI_GROUP_ORGANIZER_MINUTES` | `120` | that extra time, never past the start of the game |
+
+A group booking needs at least 90 minutes before the game. **No refund is
+written in**: the refund policy is not decided, so when a group booking is
+cancelled the paid shares stay on record in `group_shares` and the
+cancellation is logged for whoever handles refunds.
+
+## Waiting list (قائمة انتظار)
+When a time is already booked, the booking page offers to put the customer on
+the waiting list for it (up to 5 times at once; they are listed in My
+Bookings). The moment that time frees up (someone cancels, an unpaid hold
+runs out, a group booking is not paid in time, a booking is moved away)
+everyone waiting for it gets a text and a note at the top of every page with
+a "Book it now" button that fills in the form. Nothing is held for them:
+whoever books it first has it.
+
+Texts use the same simulated sender as the phone code: nothing is sent, the
+text goes to the PHP error log (in Arabic, then English). The note on the site
+is how a customer sees it until a real sender is added.
+
+The pages notice freed times whenever they are opened. To have it happen on
+time when the site is quiet, schedule `php tools/run_jobs.php` every few
+minutes. Both features need `migrations/005_group_booking_and_waitlist.sql`
+on an existing database; until it has run the site books for one, as before.
 
 ## The opening
 The home page opens with a filmed camera move: a floodlit court at night stands
@@ -145,6 +194,9 @@ malaeb/
   tests/otp_tests.php         # the phone code: right, wrong, expired, out of tries
   tests/security_tests.php    # tripwires: CSP, CSRF, access gates, SQL, password cost, logging
   tests/reset_tests.php       # forgotten password: same answers for strangers, codes kept apart
+  tests/group_tests.php       # group booking: shares, deadlines, the return to the link
+  group.php  group_pay.php  group_callback.php  includes/groups.php  config/groups.php   # group booking
+  includes/waitlist.php  tools/run_jobs.php           # the waiting list, and the scheduled jobs
   forgot.php  reset_code.php  reset_password.php  includes/password_reset.php   # forgot password
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English

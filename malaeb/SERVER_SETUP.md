@@ -28,6 +28,10 @@ registration fails with a fatal error, and without curl live payments fail.
 - **A database created before the forgotten-password flow:** run `migrations/004_password_reset.sql`.
   Safe to re-run. Until it has run, phone codes (sign-up and reset) stay off and a password
   change does not sign out other sessions; the log says so.
+- **A database created before group booking and the waiting list:** run
+  `migrations/005_group_booking_and_waitlist.sql`. It adds three tables and one empty column
+  to the same `malaeb_db`. Safe to re-run. Until it has run, both features stay off (the site
+  books for one, as before) and the log says so.
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -51,6 +55,7 @@ Run it with the same `MALAEB_DB_*` environment variables as the site.
 | `WAGTI_BASE_URL` | **Required.** The site's public `https://` address, e.g. `https://wagti.example.com` (include the subfolder if the site lives in one). The payment callback URL is built from it; without it the callback would come from the visitor's `Host` header, which a visitor can forge, so payments stay off until it is set. |
 | `WAGTI_SMS_MODE` | leave unset. No SMS provider is connected yet, so on production the phone code step is **off** (sign-up works as before) and the log says so. Locally it defaults to `simulate`. `off` turns it off anywhere. |
 | `WAGTI_AUDIT_LOG` | optional: a file **outside the web root**, writable by the web server, e.g. `/var/log/wagti/audit.log`. The activity log (logins, failed and blocked logins, sign-ups, phone codes, bookings, payments, every admin and owner change) goes there, one JSON line per event. Unset, it goes to the PHP error log. |
+| `WAGTI_GROUP_PAY_HOURS` / `WAGTI_GROUP_UNPAID` / `WAGTI_GROUP_ORGANIZER_MINUTES` | optional; defaults `24` / `organizer` / `120`. What happens when a group's friends don't pay in time: see the README. |
 | `MOYASAR_API_BASE` | **leave unset** (defaults to `https://api.moyasar.com/v1`). It exists only so tests can point at a stub gateway; set on a real server, your secret key would be sent to whatever it points at. |
 
 With Apache + mod_php (the XAMPP setup), set these with `SetEnv NAME value` in the virtual host.
@@ -99,3 +104,16 @@ sign-up codes and have the same limits. Saving the new password ends every other
 account. Admin accounts are never reset by text message (whoever took over the admin's number
 would own the site): reset them on the server with `php tools/set_password.php <email>`.
 
+## 9. Group booking and the waiting list
+Both need migration 005 (section 2). Group shares are paid through the same Moyasar checkout as
+bookings and are checked the same way, so they follow the payment rules above. Waiting-list and
+group texts use the same SMS sender as the code step, so on production they are not sent until a
+real sender exists; customers still see every alert on the site. Schedule the timed jobs (a
+waiting-list alert at night, a group cancelled right at its deadline) every five minutes:
+
+    */5 * * * *  cd /path/to/malaeb && php tools/run_jobs.php
+
+with the same `MALAEB_*` / `WAGTI_*` environment as the site. When a group booking is cancelled
+after some shares were paid, nothing is refunded automatically (no refund policy yet): the paid
+shares are in `group_shares` and the activity log has a `group.not_paid_in_time`,
+`group.paid_but_no_place` or `group.paid_but_slot_taken` line for each case.
