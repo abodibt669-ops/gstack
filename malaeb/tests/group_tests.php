@@ -11,7 +11,7 @@
 // ============================================================
 
 define('MALAEB', true);
-foreach (['WAGTI_GROUP_PAY_HOURS', 'WAGTI_GROUP_UNPAID', 'WAGTI_GROUP_ORGANIZER_MINUTES', 'MALAEB_ENV', 'WAGTI_SMS_MODE'] as $k) putenv($k);
+foreach (['WAGTI_GROUP_PAY_HOURS', 'WAGTI_GROUP_UNPAID', 'WAGTI_GROUP_ORGANIZER_MINUTES', 'MALAEB_ENV', 'WAGTI_SMS_MODE', 'WAGTI_MAIL_MODE', 'WAGTI_CODE_CHANNEL'] as $k) putenv($k);
 require_once __DIR__ . '/../config/payments.php';
 require_once __DIR__ . '/../includes/i18n.php';
 require_once __DIR__ . '/../includes/validation.php';

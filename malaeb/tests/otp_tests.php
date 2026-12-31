@@ -133,6 +133,54 @@ check('a mode with no sender behind it (live, a typo) is off and logged, not hal
     [false, false, true], [$typo['on'] ?? null, $typo['sent'] ?? null, $typo['logged_off']]);
 
 // ---------------------------------------------------------------
+echo "\nCodes by email (config/codes.php, includes/mail.php)\n";
+// ---------------------------------------------------------------
+function mail_with(array $env): array {
+    $code = 'define("MALAEB",1);'
+          . 'require "' . dirname(__DIR__) . '/includes/i18n.php";'
+          . 'require "' . dirname(__DIR__) . '/includes/otp.php";'
+          . '$sent = mail_send("saud@example.com", "Your Wagti code", "Your Wagti code is 482913.", "482913");'
+          . '$row = fn($p, $e) => ["phone_verified_at" => $p, "email_verified_at" => $e];'
+          . 'echo "\nJSON:" . json_encode(["channel" => CODE_CHANNEL, "on" => CODES_ENABLED, "sim" => CODES_SIMULATED, "sent" => $sent,'
+          . ' "shown" => $_SESSION["otp_sim_code"] ?? null, "outbox" => count($GLOBALS["wagti_mail_outbox"] ?? []),'
+          . ' "needs" => [otp_unconfirmed($row(null, null)), otp_unconfirmed($row(null, "2027-01-01")), otp_unconfirmed($row("2027-01-01", null))]]);';
+    $prefix = '';
+    foreach ($env as $k => $v) $prefix .= $k . '=' . escapeshellarg($v) . ' ';
+    $out = (string) shell_exec('env -u MALAEB_ENV -u WAGTI_SMS_MODE -u WAGTI_MAIL_MODE -u WAGTI_CODE_CHANNEL ' . $prefix
+                             . 'php -r ' . escapeshellarg($code) . ' 2>&1');
+    $r = json_decode(substr($out, (int) strrpos($out, 'JSON:') + 5), true) ?: [];
+    $r['logged_off']   = str_contains($out, 'codes by email are OFF');
+    $r['logged_code']  = str_contains($out, '482913.');
+    $r['logged_email'] = str_contains($out, 'saud@example.com');
+    $r['logged_bad']   = str_contains($out, 'is not email or sms');
+    return $r;
+}
+$m = mail_with([]);
+check('codes go by email unless the setting says sms', 'email', $m['channel'] ?? null);
+check('on your own machine: on, simulated, nothing sent, the code kept for the screen', [true, true, true, '482913', 1],
+    [$m['on'] ?? null, $m['sim'] ?? null, $m['sent'] ?? null, $m['shown'] ?? null, $m['outbox'] ?? null]);
+check('logged for the developer, without the full address', [true, false], [$m['logged_code'], $m['logged_email']]);
+check('by email: an account is let in when its email or (from before) its phone is confirmed', [true, false, false], $m['needs'] ?? null);
+$ms = mail_with(['WAGTI_CODE_CHANNEL' => 'sms']);
+check('WAGTI_CODE_CHANNEL=sms: the SMS path as before (the phone must be confirmed; an email does not count)',
+    ['sms', true, [true, true, false]], [$ms['channel'] ?? null, $ms['on'] ?? null, $ms['needs'] ?? null]);
+$mp = mail_with(['MALAEB_ENV' => 'production']);
+check('in production the simulated mail sender is never used: no step, nothing shown, and the log says so',
+    [false, false, null, true], [$mp['on'] ?? null, $mp['sent'] ?? null, $mp['shown'] ?? null, $mp['logged_off']]);
+$mo = mail_with(['WAGTI_MAIL_MODE' => 'live']);
+check('a mail mode with no sender behind it is off and logged', [false, false, true], [$mo['on'] ?? null, $mo['sent'] ?? null, $mo['logged_off']]);
+$mb = mail_with(['WAGTI_CODE_CHANNEL' => 'pigeon']);
+check('an unknown channel falls back to email, with a log line', ['email', true], [$mb['channel'] ?? null, $mb['logged_bad']]);
+require_once __DIR__ . '/../includes/mail.php';
+check('an address is masked on screen and in the log', ['s•••@example.com', '•••'], [mail_mask('saud@example.com'), mail_mask('nobody')]);
+$otpSrc = file_get_contents(__DIR__ . '/../includes/otp.php');
+check('an email code sets email_verified_at, and only an SMS code sets phone_verified_at', true,
+    (bool)preg_match("/=== 'email'\s*\?\s*\"UPDATE users SET email_verified_at[^\"]*\"\s*:\s*\"UPDATE users SET phone_verified_at/", $otpSrc));
+$resetSrc = file_get_contents(__DIR__ . '/../includes/password_reset.php');
+check('a reset by email does not mark the phone verified either', true,
+    (bool)preg_match("/=== 'email'\s*\?\s*\"UPDATE users SET password = \?, session_epoch = session_epoch \+ 1,\s*email_verified_at/", $resetSrc));
+
+// ---------------------------------------------------------------
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);
