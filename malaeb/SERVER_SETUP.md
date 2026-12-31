@@ -37,7 +37,8 @@ registration fails with a fatal error, and without curl live payments fail.
   hours), `007_weekly_bookings.sql` (fixed weekly booking), `008_player_cards.sql` (cards,
   ratings, points), `009_player_requests.sql` («ناقصنا لاعب», needs 005 and 008),
   `010_tournaments.sql` (tournaments), `011_refunds.sql` (the refund policy),
-  `012_booking_extras.sql` (extras with a booking), `013_email_codes.sql` (codes by email).
+  `012_booking_extras.sql` (extras with a booking), `013_email_codes.sql` (codes by email),
+  `014_player_card_details.sql` (photo, age, foot/hand and a line on the player card).
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -173,3 +174,19 @@ or `refund.failed`. **Check before going live:**
   (`SELECT * FROM refunds WHERE status = 'failed'`) until a retry job exists.
 - **Who bears a refund.** Refunds go back to the customer from the payment; how a refunded or
   half-refunded booking is settled with the court owner is outside the site.
+
+## 11. Player photos
+Players can put a photo on their card (README, "Player cards"). Before going live:
+
+- **The upload folder** is `uploads/players/` inside the site, or `WAGTI_UPLOAD_DIR` (its
+  `players/` subfolder) if set; keeping it outside the web root is better still. The web server's
+  user must be able to write to it (`chown www-data uploads` on Linux). `uploads/.htaccess`
+  refuses every direct request; on nginx or another server, deny `/uploads/` the same way.
+  Photos are only ever sent by `player_photo.php`, which checks who may see each one.
+- **Size:** photos up to `WAGTI_PHOTO_MAX_KB` (default 2048 KB). PHP's own limits must allow
+  that: `upload_max_filesize` (XAMPP's default is 2M) and `post_max_size` in php.ini.
+- **The GD extension** (with JPEG, PNG and WebP) and **exif** must be enabled: GD remakes every
+  photo, which removes its metadata (location included); exif turns phone photos upright.
+- **Backups:** photos are files, not in the database. Back up `uploads/players/` with it.
+- A player who removes or replaces their photo has the old file deleted at once.
+
