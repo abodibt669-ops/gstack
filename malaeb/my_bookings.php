@@ -55,6 +55,20 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
     redirect('my_bookings.php');
 }
 
+// Stop a weekly booking: every week still to come is cancelled.
+if (isPost() && input($_POST, 'action') === 'stop_series' && series_ready($conn)) {
+    csrf_check();
+    $sid = (int)($_POST['series_id'] ?? 0);
+    $n = series_stop($conn, $sid, $me);
+    if ($n) {
+        audit('series.stopped', ['series' => $sid, 'weeks' => $n]);
+        if ($groups) waitlist_sweep($conn);
+    }
+    $n ? flash('success', __('Weekly booking stopped: :count weeks to come were cancelled.', ['count' => $n]))
+       : flash('error', __('There are no weeks to come left in that booking.'));
+    redirect('my_bookings.php');
+}
+
 if (isPost() && input($_POST, 'action') === 'leave_wait' && $groups) {
     csrf_check();
     waitlist_remove($conn, $me, (int)($_POST['wait_id'] ?? 0))
@@ -71,6 +85,7 @@ if ($groups) {
 // Their own bookings, plus group bookings they paid a share of.
 $stmt = $conn->prepare($groups
     ? "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.hold_until,
+              b.court_id, " . series_col('b') . " AS series_id,
               b.user_id = ? AS mine,
               TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
               c.name AS court_name, c.sport_type,
@@ -83,7 +98,7 @@ $stmt = $conn->prepare($groups
           OR g.group_id IN (SELECT group_id FROM group_shares WHERE user_id = ? AND status = 'paid')
        ORDER BY b.booking_date DESC, b.start_time"
     : "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status,
-              NULL AS hold_until, 1 AS mine,
+              NULL AS hold_until, b.court_id, " . series_col('b') . " AS series_id, 1 AS mine,
               TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
               c.name AS court_name, c.sport_type, NULL AS token, NULL AS players, 0 AS paid_places, 0 AS my_paid
        FROM bookings b JOIN courts c ON c.court_id = b.court_id
@@ -91,6 +106,29 @@ $stmt = $conn->prepare($groups
 $groups ? $stmt->bind_param("iiii", $me, $me, $me, $me) : $stmt->bind_param("i", $me);
 $stmt->execute();
 $bookings = $stmt->get_result();
+
+// A weekly booking's own buttons, on each week to come: stop the rest, and on
+// its last week, carry on for as many weeks again.
+$lastWeek = [];
+if (series_ready($conn)) {
+    $lw = $conn->prepare("SELECT series_id, MAX(booking_date) AS last, COUNT(*) AS n FROM bookings
+                          WHERE user_id = ? AND series_id IS NOT NULL AND status = 'confirmed' GROUP BY series_id");
+    $lw->bind_param("i", $me);
+    $lw->execute();
+    foreach ($lw->get_result()->fetch_all(MYSQLI_ASSOC) as $r) $lastWeek[(int)$r['series_id']] = $r;
+}
+$series_actions = function (array $b) use ($lastWeek): string {
+    $sid = (int)$b['series_id'];
+    $out = post_button('my_bookings.php', ['action' => 'stop_series', 'series_id' => $sid], __('Stop weekly'),
+                       'btn btn-outline btn-sm', __('Stop this weekly booking? Every week still to come is cancelled.'))->html;
+    if (isset($lastWeek[$sid]) && $lastWeek[$sid]['last'] === $b['booking_date']) {
+        $next = (new DateTimeImmutable($b['booking_date']))->modify('+7 days')->format('Y-m-d');
+        $out .= '<a class="btn btn-primary btn-sm" href="booking.php?' . e(http_build_query(['court_id' => (int)$b['court_id'], 'date' => $next,
+                'start' => substr($b['start_time'], 0, 5), 'end' => substr($b['end_time'], 0, 5), 'weeks' => max(2, (int)$lastWeek[$sid]['n'])])) . '">'
+              . e(__('Continue weekly')) . '</a>';
+    }
+    return $out;
+};
 
 $cancelButton = fn(array $b, string $q) => post_button('my_bookings.php',
     ['action' => 'cancel', 'booking_id' => $b['booking_id']], __('Cancel'), 'btn btn-danger btn-sm', $q)->html;
@@ -122,8 +160,11 @@ if ($bookings->num_rows === 0) {
         } elseif ($status === 'confirmed' && !$isPast) {
             $actions = '<div class="row-actions">'
                 . '<a class="btn btn-dark btn-sm" href="edit_booking.php?id=' . (int)$b['booking_id'] . '">' . e(__('Edit')) . '</a>'
-                . $cancelButton($b, __('Cancel this booking?'))
+                . $cancelButton($b, $b['series_id'] ? __('Cancel this week only?') : __('Cancel this booking?'))
+                . ($b['series_id'] ? $series_actions($b) : '')
                 . '</div>';
+        } elseif ($status === 'pending' && !$isPast && $b['series_id']) {
+            $actions = '<a class="btn btn-primary btn-sm" href="series_pay.php?series=' . (int)$b['series_id'] . '">' . e(__('Pay now')) . '</a>';
         } elseif ($status === 'confirmed') {
             $actions = '<span class="muted">' . e(__('Past')) . '</span>' . $open;
         } elseif ($status === 'pending' && !$isPast) {
@@ -134,6 +175,7 @@ if ($bookings->num_rows === 0) {
         }
 
         $sport = __($b['sport_type']);
+        if ($b['series_id']) $sport .= ' · ' . __('Weekly');
         if ($isGroup) {
             $sport .= ' · ' . __('Group: :paid of :players paid', ['paid' => (int)$b['paid_places'], 'players' => (int)$b['players']]);
         }

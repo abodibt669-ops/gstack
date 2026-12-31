@@ -60,5 +60,7 @@ require_once __DIR__ . '/includes/validation.php';
 require_once __DIR__ . '/includes/template.php';
 require_once __DIR__ . '/includes/payments.php';
 require_once __DIR__ . '/includes/schema.php';     // has a feature's migration run?
+require_once __DIR__ . '/config/features.php';     // the settings of the later features
 require_once __DIR__ . '/includes/prices.php';     // cheaper quiet hours
+require_once __DIR__ . '/includes/series.php';     // the fixed weekly booking
 require_once __DIR__ . '/includes/groups.php';     // group booking + the waiting list

@@ -33,6 +33,13 @@ if ($b['status'] !== 'pending') {
     flash('error', __('This booking can no longer be paid.'));
     redirect('my_bookings.php');
 }
+// A week of a weekly booking is paid with the rest of its weeks.
+if (series_ready($conn)) {
+    $sq = $conn->prepare("SELECT series_id FROM bookings WHERE booking_id = ? AND series_id IS NOT NULL");
+    $sq->bind_param("i", $b['booking_id']);
+    $sq->execute();
+    if ($sid = $sq->get_result()->fetch_assoc()['series_id'] ?? null) redirect('series_pay.php?series=' . (int)$sid);
+}
 // A group booking is paid share by share, from its own page.
 if (groups_ready($conn) && ($grp = group_find($conn, 'booking', (int)$b['booking_id']))) {
     redirect('group.php?t=' . $grp['token']);

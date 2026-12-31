@@ -403,6 +403,8 @@ html[dir="rtl"] .back-link::before{content:"→ "}
 .day-box{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-weight:600;cursor:pointer}
 .day-box input{width:auto;margin:0}
 .card.section-gap{margin-top:28px}
+.check-line{display:flex;align-items:center;gap:8px;font-weight:600;margin:8px 0 0}
+.check-line input{width:auto;margin:0}
 
 /* ---------- OPENING (index.html, js/opening.js, js/opening/frames.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest

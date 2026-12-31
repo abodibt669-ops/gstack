@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const endInput   = bookingForm.querySelector('[name="end_time"]');
     const priceBox   = document.getElementById("livePrice");
     const players    = bookingForm.querySelector('[name="players"]');
+    const weeksSel   = bookingForm.querySelector('[name="weeks"]');
     const rate       = parseFloat(bookingForm.dataset.rate || "0");
     // Cheaper quiet hours, as the server prices them (includes/prices.php).
     let rules = [];
@@ -57,11 +58,13 @@ document.addEventListener("DOMContentLoaded", () => {
           total += r / 2;
         }
       }
+      const w = weeksSel ? parseInt(weeksSel.value, 10) || 1 : 1;
       priceBox.textContent = hours <= 0 ? "--"
-        : total.toFixed(2) + TXT.sar + (n > 1 ? " · " + (Math.floor(total * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
+        : total.toFixed(2) + TXT.sar + (w > 1 ? " × " + w : "") + (n > 1 ? " · " + (Math.floor(total * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
     }
     if (players) players.addEventListener("change", updatePrice);
     if (dateInput) dateInput.addEventListener("change", updatePrice);
+    if (weeksSel) weeksSel.addEventListener("change", updatePrice);
 
     // "input" as well as "change", so the total keeps up while someone is still
     // typing or holding down an arrow key.

@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     -- Only group bookings set it (includes/groups.php): once the organiser has
     -- paid their share, the slot is held while the friends pay theirs.
     hold_until   DATETIME NULL DEFAULT NULL,
+    -- The fixed weekly booking this week belongs to (booking_series), if any.
+    series_id    INT NULL DEFAULT NULL,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id)  REFERENCES users(user_id)  ON DELETE CASCADE,
     FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
@@ -93,6 +95,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     INDEX idx_court_date_status (court_id, booking_date, status),
     -- "My bookings" sorts by date for one user.
     INDEX idx_user_date (user_id, booking_date),
+    INDEX idx_series (series_id),
 
     -- A booking that ends before it starts should not be storable at all, no
     -- matter which page (or which future script) writes it.
@@ -215,4 +218,26 @@ CREATE TABLE IF NOT EXISTS court_prices (
     CONSTRAINT fk_price_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
     CONSTRAINT chk_price_times CHECK (end_time > start_time),
     CONSTRAINT chk_price_positive CHECK (price_per_hour > 0)
+);
+
+-- A booking made once for the same time every week (الحجز الثابت). Each week
+-- is an ordinary row in bookings, pointing back here; the series is paid in
+-- one go, and each week can be cancelled on its own or the rest stopped.
+CREATE TABLE IF NOT EXISTS booking_series (
+    series_id   INT AUTO_INCREMENT PRIMARY KEY,
+    user_id     INT NOT NULL,
+    court_id    INT NOT NULL,
+    start_time  TIME NOT NULL,
+    end_time    TIME NOT NULL,
+    first_date  DATE NOT NULL,
+    weeks       TINYINT UNSIGNED NOT NULL,
+    total_price DECIMAL(10,2) NOT NULL,
+    status      ENUM('pending','confirmed','stopped','cancelled') NOT NULL DEFAULT 'pending',
+    invoice_ref VARCHAR(64) NULL,
+    payment_id  VARCHAR(64) NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_series_user (user_id),
+    CONSTRAINT fk_series_user  FOREIGN KEY (user_id)  REFERENCES users(user_id)  ON DELETE CASCADE,
+    CONSTRAINT fk_series_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
+    CONSTRAINT chk_series_weeks CHECK (weeks BETWEEN 2 AND 52)
 );

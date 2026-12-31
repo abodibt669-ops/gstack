@@ -1,0 +1,51 @@
+<?php
+// ============================================================
+//  config/features.php — the numbers nobody has decided yet, for the
+//  features after group booking. Every one is a setting: change it in the
+//  environment (WAGTI_...) without touching code. The defaults below are
+//  starting points, not decisions; README.md lists them for sign-off.
+// ============================================================
+
+defined('MALAEB') or exit('Direct access is not allowed.');
+
+// Read a whole number from the environment, kept between $min and $max.
+function feature_int(string $env, int $default, int $min, int $max): int {
+    $v = getenv($env);
+    return ($v === false || $v === '' || !is_numeric($v)) ? $default : max($min, min($max, (int)$v));
+}
+
+// --- fixed weekly booking (الحجز الثابت) -------------------------------
+// How many weeks one weekly booking can cover at most (also capped by how far
+// ahead anything can be booked, MAX_BOOKING_DAYS_AHEAD).
+define('WEEKLY_MAX_WEEKS', feature_int('WAGTI_WEEKLY_MAX_WEEKS', 12, 2, 52));
+
+// --- player cards and «ناقصنا لاعب» -------------------------------------
+// "Nearby": how far a player's district may be from the court, in km,
+// measured between district centres (config/districts.php).
+define('NEARBY_KM', feature_int('WAGTI_NEARBY_KM', 10, 1, 100));
+// How many players one request may invite at a time.
+define('INVITES_PER_REQUEST', feature_int('WAGTI_INVITES_PER_REQUEST', 5, 1, 50));
+
+// --- ratings -----------------------------------------------------------
+// How many days after a match its players can rate each other.
+define('RATING_DAYS', feature_int('WAGTI_RATING_DAYS', 7, 1, 60));
+// A card shows its average rating only once this many people have rated
+// the player, so a single rating can't be traced to whoever gave it.
+define('RATING_MIN_SHOWN', feature_int('WAGTI_RATING_MIN_SHOWN', 3, 1, 50));
+
+// --- points ------------------------------------------------------------
+// Points a player earns for each match they played (paid for, and its time
+// has passed), whichever team they were in.
+define('POINTS_PER_MATCH', feature_int('WAGTI_POINTS_PER_MATCH', 10, 0, 1000));
+// What one point is worth, in halalas (10 = 0.10 SAR, so 100 points = 10 SAR).
+define('POINT_VALUE_HALALAS', feature_int('WAGTI_POINT_VALUE_HALALAS', 10, 1, 10000));
+// The most of one player's own share that points may pay for, in percent.
+define('POINTS_MAX_SHARE_PERCENT', feature_int('WAGTI_POINTS_MAX_PERCENT', 50, 1, 100));
+// Who pays for a points discount. The court is always paid its full price:
+// the discount is recorded on the share as paid by 'wagti' or by the 'owner'.
+$by = getenv('WAGTI_POINTS_PAID_BY') ?: 'wagti';
+define('POINTS_DISCOUNT_PAID_BY', in_array($by, ['wagti', 'owner'], true) ? $by : 'wagti');
+unset($by);
+
+// --- tournaments -------------------------------------------------------
+define('TOURNAMENT_MAX_TEAMS', feature_int('WAGTI_TOURNAMENT_MAX_TEAMS', 16, 2, 64));

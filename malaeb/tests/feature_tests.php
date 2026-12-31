@@ -44,6 +44,16 @@ check('two rules over the same hour: the lower one', 90.0, price_for_slot(180, $
 check('day labels follow the week', 'Sun · Mon · Tue · Wed · Thu', price_days_label('thu,sun,tue,mon,wed'));
 check('all seven days read as every day', 'Every day', price_days_label('sun,mon,tue,wed,thu,fri,sat'));
 
+// ---------------------------------------------------------------
+echo "\nFixed weekly booking (includes/series.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../config/features.php';
+require_once __DIR__ . '/../includes/series.php';
+check('every week for 4 weeks: the same weekday', ['2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31'], series_dates('2027-01-10', 4, '2027-12-31'));
+check('never past the last date that can be booked', ['2027-01-10', '2027-01-17'], series_dates('2027-01-10', 4, '2027-01-20'));
+check('a weekly booking covers 12 weeks at most by default', 12, WEEKLY_MAX_WEEKS);
+check('the choices offered: 4, 8 and 12 weeks', [4, 8, 12], series_week_choices());
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

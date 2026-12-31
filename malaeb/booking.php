@@ -24,6 +24,8 @@ $fDate  = input($_GET, 'date');
 $fStart = input($_GET, 'start');
 $fEnd   = input($_GET, 'end');
 $fPlayers = 1;
+$weekly = series_ready($conn);
+$fWeeks = $weekly ? max(1, min(WEEKLY_MAX_WEEKS, (int)($_GET['weeks'] ?? 1))) : 1;
 
 if ($groups) {
     group_settle($conn);           // group bookings whose time ran out free their slots
@@ -62,10 +64,16 @@ if (isPost() && $court) {
     $fEnd   = $end   = input($_POST, 'end_time');
     // How many players share the price (1 = the customer pays it all).
     $players = $fPlayers = $groups ? max(1, min(GROUP_MAX_PLAYERS, (int)($_POST['players'] ?? 1))) : 1;
+    // Every week for N weeks (1 = just this date). One payer only, for now.
+    $weeks = $fWeeks = $weekly ? max(1, min(WEEKLY_MAX_WEEKS, (int)($_POST['weeks'] ?? 1))) : 1;
+    $skipTaken = !empty($_POST['skip_taken']);
 
     // One shared rule set, so this page and edit_booking.php cannot drift apart
     // again. (They had: only this one refused dates in the past.)
     $error = validate_slot($date, $start, $end);
+    if ($error === '' && $weeks > 1 && $players > 1) {
+        $error = __('A weekly booking is paid by one person. Choose "Just me", or book the group one week at a time.');
+    }
 
     // A group needs time for the friends to pay before the game.
     $payBy = null;
@@ -100,13 +108,21 @@ if (isPost() && $court) {
                    AND " . slot_busy() . "
                  FOR UPDATE"
             );
-            $chk->bind_param("isss", $courtId, $date, $end, $start);
-            $chk->execute();
-            $taken = (int)$chk->get_result()->fetch_assoc()['n'] > 0;
+            // Every date asked for: one, or each week of a weekly booking.
+            $dates = $weeks > 1
+                ? series_dates($date, $weeks, (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'))
+                : [$date];
+            $free = []; $busy = [];
+            foreach ($dates as $d) {
+                $chk->bind_param("isss", $courtId, $d, $end, $start);
+                $chk->execute();
+                (int)$chk->get_result()->fetch_assoc()['n'] > 0 ? $busy[] = $d : $free[] = $d;
+            }
+            $taken = $weeks > 1 ? ($busy && !$skipTaken) || count($free) < 2 : (bool)$busy;
 
             // This customer's unpaid holds that are still holding a slot.
             $mine = $conn->prepare(
-                "SELECT COUNT(*) AS n FROM bookings
+                "SELECT COUNT(DISTINCT " . series_hold_key() . ") AS n FROM bookings
                  WHERE user_id = ? AND status = 'pending'
                    AND created_at > NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE"
             );
@@ -118,10 +134,41 @@ if (isPost() && $court) {
                 $conn->rollback();
                 $error = __('You already have :count unpaid bookings waiting. Pay for one in My Bookings, or wait :minutes minutes for them to lapse, before booking another.',
                             ['count' => $holds, 'minutes' => PENDING_HOLD_MINUTES]);
+            } elseif ($taken && $weeks > 1) {
+                $conn->rollback();
+                $error = count($free) < 2
+                    ? __('Fewer than two of those weeks are free, so there is no weekly booking to make. Book the free date on its own, or pick another time.')
+                    : __('These weeks are already booked: :dates. Tick "Skip the weeks that are taken" to book the other :count.',
+                         ['dates' => implode(', ', array_map('ltr_isolate', $busy)), 'count' => count($free)]);
             } elseif ($taken) {
                 $conn->rollback();
                 $error = __("This time slot is already booked. Please choose another time.");
                 if ($groups) $offerWait = ['date' => $date, 'start' => $start, 'end' => $end];
+            } elseif ($weeks > 1) {
+                // A weekly booking: one pending booking per free week, all in
+                // one series, paid in one go (series_pay.php).
+                $sum = 0.0;
+                foreach ($free as $d) $sum += slot_price($conn, $court, $d, $start, $end);
+                $n = count($free);
+                $ser = $conn->prepare(
+                    "INSERT INTO booking_series (user_id, court_id, start_time, end_time, first_date, weeks, total_price)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)"
+                );
+                $ser->bind_param("iisssid", $_SESSION['user_id'], $courtId, $start, $end, $free[0], $n, $sum);
+                $ser->execute();
+                $seriesId = (int)$conn->insert_id;
+                $ins = $conn->prepare(
+                    "INSERT INTO bookings (user_id, court_id, booking_date, start_time, end_time, total_price, status, series_id)
+                     VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)"
+                );
+                foreach ($free as $d) {
+                    $p = slot_price($conn, $court, $d, $start, $end);
+                    $ins->bind_param("iisssdi", $_SESSION['user_id'], $courtId, $d, $start, $end, $p, $seriesId);
+                    $ins->execute();
+                }
+                $conn->commit();
+                audit('series.created', ['series' => $seriesId, 'court' => $courtId, 'weeks' => $n, 'skipped' => count($busy), 'total' => $sum]);
+                redirect('series_pay.php?series=' . $seriesId . '&checkout=1');
             } else {
                 // Quiet hours the owner made cheaper are priced in (includes/prices.php).
                 $total = slot_price($conn, $court, $date, $start, $end);
@@ -199,6 +246,10 @@ if (!$court) {
         'f_start'  => valid_time($fStart) ? substr($fStart, 0, 5) : '',
         'f_end'    => valid_time($fEnd) ? substr($fEnd, 0, 5) : '',
         'players_field' => raw($playersField),
+        'weeks_field'   => raw($weekly ? view('partials/weeks_field.html', ['options' => raw(implode('', array_map(
+            fn($n) => '<option value="' . $n . '"' . ($fWeeks === $n ? ' selected' : '') . '>'
+                    . e($n === 1 ? __('Just this date') : __('Every week, for :count weeks', ['count' => $n])) . '</option>',
+            array_merge([1], series_week_choices()))))])->html : ''),
         'waitlist' => raw($waitlist),
     ]);
 }
