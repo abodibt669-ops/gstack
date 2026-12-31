@@ -40,6 +40,9 @@ function e(mixed $value): string {
 
 // Load one pure-HTML template and replace its {{placeholders}} in a single pass.
 // {{t:Some English text}} is translated (see i18n.php) and escaped like any value.
+// {{v:js/main.js}} is that file's version, "?v=<its change time>", to put after
+// a stylesheet or script address: a browser that kept an older copy fetches the
+// new one, so new code never meets old code (or old pictures) in one visit.
 function view(string $file, array $data = []): Html {
     // Template names come from our own code, never from the user, but block
     // traversal anyway so a later refactor cannot turn this into a file-read hole.
@@ -54,12 +57,15 @@ function view(string $file, array $data = []): Html {
     $html = file_get_contents($path);
 
     return raw(preg_replace_callback(
-        '/\{\{\s*(?:t:([^{}]+?)|(\w+))\s*\}\}/',
+        '/\{\{\s*(?:t:([^{}]+?)|v:([\w\/.-]+)|(\w+))\s*\}\}/',
         static function (array $m) use ($data, $file): string {
             if (($m[1] ?? '') !== '') {
                 return e(__(trim($m[1])));
             }
-            $key = $m[2];
+            if (($m[2] ?? '') !== '') {
+                return e(asset_version($m[2]));
+            }
+            $key = $m[3];
             if (!array_key_exists($key, $data)) {
                 // An unfilled blank is a bug in the calling .php file. Render
                 // nothing rather than printing "{{price}}" at the customer.
@@ -71,6 +77,14 @@ function view(string $file, array $data = []): Html {
         },
         $html
     ));
+}
+
+// "?v=..." for a file of the site (css/style.css, js/opening.js ...): its change
+// time, short. Nothing for a path that isn't a file here or tries to leave.
+function asset_version(string $path): string {
+    if (str_contains($path, '..')) return '';
+    $f = dirname(__DIR__) . '/' . ltrim($path, '/');
+    return is_file($f) ? '?v=' . base_convert((string)filemtime($f), 10, 36) : '';
 }
 
 // Put page content inside the shared layout (nav + footer) and print it.
