@@ -93,6 +93,14 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // The player card form (player.php): a sport's position and level show
+  // only once that sport is picked.
+  document.querySelectorAll("[data-sport-pick]").forEach((box) => {
+    const row = document.querySelector('.player-sport-row[data-sport="' + box.dataset.sportPick + '"]');
+    if (!row) return;
+    box.addEventListener("change", () => { row.hidden = !box.checked; });
+  });
+
   // Copy a group booking's link (group.php).
   document.querySelectorAll("[data-copy]").forEach((btn) => {
     btn.addEventListener("click", () => {

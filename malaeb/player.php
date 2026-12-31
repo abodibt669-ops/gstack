@@ -24,11 +24,15 @@ if (isPost() && $id === $me) {
         $d = $conn->prepare("DELETE FROM player_sports WHERE user_id = ?");
         $d->bind_param("i", $me);
         $d->execute();
+        // Only the sports the player picked. A sport just picked (before its
+        // position was chosen, or with scripts off) starts at its first
+        // position and the middle level, to be set after.
         $ins = $conn->prepare("INSERT INTO player_sports (user_id, sport, position, level) VALUES (?, ?, ?, ?)");
-        foreach (SPORTS as $sport) {
+        foreach (player_picked_sports($_POST) as $sport) {
             $pos = input($_POST, 'pos_' . $sport);
             $lvl = input($_POST, 'lvl_' . $sport);
-            if (!isset(PLAYER_POSITIONS[$sport][$pos]) || !isset(PLAYER_LEVELS[$lvl])) continue;   // "I don't play this"
+            if (!isset(PLAYER_POSITIONS[$sport][$pos])) $pos = array_key_first(PLAYER_POSITIONS[$sport]);
+            if (!isset(PLAYER_LEVELS[$lvl])) $lvl = 'intermediate';
             $ins->bind_param("isss", $me, $sport, $pos, $lvl);
             $ins->execute();
         }
@@ -69,10 +73,16 @@ $view = view('partials/player_card.html', [
 
 $form = '';
 if ($id === $me) {
+    // The player picks their sports; only those get position and level
+    // fields. The other sports' fields are there but hidden, and js/main.js
+    // shows them the moment a sport is picked.
     $mine = array_column($card['sports'], null, 'sport');
-    $rows = '';
+    $rows = ''; $picks = '';
     foreach (SPORTS as $sport) {
-        $pos = '<option value="">' . e(__("I don't play this")) . '</option>';
+        $on = isset($mine[$sport]);
+        $picks .= '<label class="sport-pick"><input type="checkbox" name="sports[]" value="' . e($sport) . '" data-sport-pick="' . e($sport) . '"'
+                . ($on ? ' checked' : '') . '> ' . e(__($sport)) . '</label>';
+        $pos = '';
         foreach (PLAYER_POSITIONS[$sport] as $k => $label) {
             $pos .= '<option value="' . $k . '"' . (($mine[$sport]['position'] ?? '') === $k ? ' selected' : '') . '>' . e(__($label)) . '</option>';
         }
@@ -80,14 +90,15 @@ if ($id === $me) {
         foreach (PLAYER_LEVELS as $k => $label) {
             $lvl .= '<option value="' . $k . '"' . (($mine[$sport]['level'] ?? 'intermediate') === $k ? ' selected' : '') . '>' . e(__($label)) . '</option>';
         }
-        $rows .= view('partials/player_sport_row.html', ['sport' => $sport, 'sport_label' => __($sport), 'positions' => raw($pos), 'levels' => raw($lvl)])->html;
+        $rows .= view('partials/player_sport_row.html', ['sport' => $sport, 'sport_label' => __($sport), 'positions' => raw($pos), 'levels' => raw($lvl),
+                                                         'hidden' => raw($on ? '' : ' hidden')])->html;
     }
     $districts = '<option value="">' . e(__('Choose your district')) . '</option>';
     foreach (array_keys(DISTRICTS) as $d) {
         $districts .= '<option value="' . e($d) . '"' . ($card['district'] === $d ? ' selected' : '') . '>' . e(__($d)) . '</option>';
     }
     $form = view('partials/player_form.html', [
-        'csrf' => csrf_field(), 'rows' => raw($rows), 'districts' => raw($districts),
+        'csrf' => csrf_field(), 'rows' => raw($rows), 'picks' => raw($picks), 'districts' => raw($districts),
         'open_checked' => raw($card['open_to_invites'] ? ' checked' : ''),
         'points_note' => __('Your :points points are worth :sar SAR off your own share of a group booking (up to :percent% of it).', [
             'points' => $card['points'], 'sar' => halalas_label($card['points'] * POINT_VALUE_HALALAS), 'percent' => POINTS_MAX_SHARE_PERCENT]),

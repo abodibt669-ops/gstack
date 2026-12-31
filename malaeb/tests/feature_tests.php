@@ -72,6 +72,9 @@ check('1000 points on a 60 SAR share: capped at half the share (30 SAR)', [300, 
 check('no points, no discount', [0, 0], points_discount(0, 6000));
 check('stars round to the nearest whole star', ['★★★★☆', '★★★☆☆'], [stars_text(4.4), stars_text(2.6)]);
 check('every sport has positions to choose from', SPORTS, array_keys(PLAYER_POSITIONS));
+check('the card form keeps only the sports picked, in the site order, and nothing unknown',
+    ['Padel', 'Tennis'], player_picked_sports(['sports' => ['Tennis', 'Chess', 'Padel']]));
+check('no sports picked: none on the card', [], player_picked_sports([]));
 
 // ---------------------------------------------------------------
 echo "\nTournaments (includes/tournaments.php)\n";

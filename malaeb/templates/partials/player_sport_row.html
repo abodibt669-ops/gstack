@@ -1,7 +1,9 @@
-<fieldset class="player-sport-row" data-sport="{{sport}}">
+<fieldset class="player-sport-row" data-sport="{{sport}}"{{hidden}}>
   <legend>{{sport_label}}</legend>
-  <label for="pos_{{sport}}">{{t:Position}}</label>
-  <select id="pos_{{sport}}" name="pos_{{sport}}">{{positions}}</select>
-  <label for="lvl_{{sport}}">{{t:Level}}</label>
-  <select id="lvl_{{sport}}" name="lvl_{{sport}}">{{levels}}</select>
+  <div class="player-sport-fields">
+    <span><label for="pos_{{sport}}">{{t:Position}}</label>
+    <select id="pos_{{sport}}" name="pos_{{sport}}">{{positions}}</select></span>
+    <span><label for="lvl_{{sport}}">{{t:Level}}</label>
+    <select id="lvl_{{sport}}" name="lvl_{{sport}}">{{levels}}</select></span>
+  </div>
 </fieldset>

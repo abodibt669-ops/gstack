@@ -711,4 +711,8 @@ return [
     'Your Wagti password reset code' => 'رمز استعادة كلمة المرور في وقتي',
     'Your Wagti code' => 'رمزك في وقتي',
     'Your Wagti password reset code is :code. It expires in :minutes minutes. If you did not ask for it, ignore this email and never share the code.' => 'رمز استعادة كلمة المرور في وقتي هو :code. ينتهي بعد :minutes دقائق. إذا ما طلبته، تجاهل هذا الإيميل ولا تعطي الرمز لأحد.',
+
+    // --- Player card: pick your sports ---
+    'My sports' => 'رياضاتي',
+    'Pick the sports you play. Only those show on your card.' => 'اختر الرياضات اللي تلعبها. بطاقتك تعرض اللي تختاره بس.',
 ];

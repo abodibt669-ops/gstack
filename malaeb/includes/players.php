@@ -187,3 +187,8 @@ function rateable_booking(mysqli $conn, int $bookingId, int $userId): ?array {
     $b['players'] = array_values(array_diff($players, [$userId]));
     return $b;
 }
+
+// The sports a player ticked on their card form, in the site's order.
+function player_picked_sports(array $post): array {
+    return array_values(array_intersect(SPORTS, (array)($post['sports'] ?? [])));
+}

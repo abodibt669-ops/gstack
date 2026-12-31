@@ -6,6 +6,11 @@
     <label for="district">{{t:My district}}</label>
     <select id="district" name="district">{{districts}}</select>
     <label class="check-line"><input type="checkbox" name="open_to_invites" value="1"{{open_checked}}> {{t:Teams short of a player may invite me}}</label>
+    <fieldset class="sport-picks">
+      <legend>{{t:My sports}}</legend>
+      {{picks}}
+    </fieldset>
+    <p class="form-hint form-hint-start">{{t:Pick the sports you play. Only those show on your card.}}</p>
     <div class="player-sport-rows">{{rows}}</div>
     <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Save my card}}</button></div>
   </form>

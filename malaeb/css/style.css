@@ -593,3 +593,14 @@ body:has(.opening) .site-header{position:fixed;inset-inline:0;top:0;width:100%}
 .empty-times li{padding:6px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.5}
 .empty-times li:last-child{border-bottom:0}
 .empty-times strong{display:inline-block;min-width:48px;margin-inline-end:8px}
+/* the player card form: pick your sports */
+.sport-picks{border:0;padding:0;margin:14px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.sport-picks legend{font-weight:700;margin-bottom:6px;padding:0}
+.form-card .sport-pick{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border:1.5px solid var(--line);border-radius:999px;background:#fff;font-weight:600;cursor:pointer;margin:0}
+.sport-pick input{width:auto;margin:0;accent-color:var(--pitch)}
+.form-card .sport-pick:has(input:checked){border-color:var(--pitch);background:var(--pitch);color:var(--chalk)}
+.sport-pick:has(input:focus-visible){outline:3px solid var(--volt);outline-offset:2px}
+.player-sport-row[hidden]{display:none}
+.player-sport-fields{display:flex;gap:10px}
+.player-sport-fields span{flex:1;min-width:0}
+.player-sport-fields select{margin-bottom:0}
