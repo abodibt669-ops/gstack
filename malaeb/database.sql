@@ -11,6 +11,7 @@
 CREATE DATABASE IF NOT EXISTS malaeb_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE malaeb_db;
 
+DROP TABLE IF EXISTS court_prices;
 DROP TABLE IF EXISTS waitlist;
 DROP TABLE IF EXISTS group_shares;
 DROP TABLE IF EXISTS booking_groups;
@@ -242,4 +243,20 @@ CREATE TABLE waitlist (
     CONSTRAINT fk_wait_user  FOREIGN KEY (user_id)  REFERENCES users(user_id)  ON DELETE CASCADE,
     CONSTRAINT fk_wait_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
     CONSTRAINT chk_wait_times CHECK (end_time > start_time)
+);
+
+-- A cheaper price for some hours of some days ("quiet hours"), set by the
+-- court's owner. Hours outside every rule cost the court's own price.
+CREATE TABLE court_prices (
+    price_id       INT AUTO_INCREMENT PRIMARY KEY,
+    court_id       INT NOT NULL,
+    days           SET('sun','mon','tue','wed','thu','fri','sat') NOT NULL,
+    start_time     TIME NOT NULL,
+    end_time       TIME NOT NULL,
+    price_per_hour DECIMAL(8,2) NOT NULL,
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_price_court (court_id),
+    CONSTRAINT fk_price_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
+    CONSTRAINT chk_price_times CHECK (end_time > start_time),
+    CONSTRAINT chk_price_positive CHECK (price_per_hour > 0)
 );

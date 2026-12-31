@@ -16,6 +16,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const priceBox   = document.getElementById("livePrice");
     const players    = bookingForm.querySelector('[name="players"]');
     const rate       = parseFloat(bookingForm.dataset.rate || "0");
+    // Cheaper quiet hours, as the server prices them (includes/prices.php).
+    let rules = [];
+    try { rules = JSON.parse(bookingForm.dataset.rules || "[]"); } catch (err) { rules = []; }
+    const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
     // toISOString() converts to UTC first, so in Riyadh (UTC+3) anyone opening
     // this page between midnight and 3am got yesterday as the earliest date.
@@ -43,10 +47,21 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       const hours = (minutes(endInput.value) - minutes(startInput.value)) / 60;
       const n = players ? parseInt(players.value, 10) || 1 : 1;
+      let total = hours * rate;
+      if (rules.length && dateInput && dateInput.value && hours > 0) {
+        const day = DAYS[new Date(dateInput.value + "T12:00:00").getDay()];
+        total = 0;
+        for (let m = minutes(startInput.value); m < minutes(endInput.value); m += 30) {
+          let r = rate;
+          rules.forEach((x) => { if (x.d.split(",").includes(day) && minutes(x.s) <= m && m + 30 <= minutes(x.e)) r = Math.min(r, x.p); });
+          total += r / 2;
+        }
+      }
       priceBox.textContent = hours <= 0 ? "--"
-        : (hours * rate).toFixed(2) + TXT.sar + (n > 1 ? " · " + (Math.floor(hours * rate * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
+        : total.toFixed(2) + TXT.sar + (n > 1 ? " · " + (Math.floor(total * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
     }
     if (players) players.addEventListener("change", updatePrice);
+    if (dateInput) dateInput.addEventListener("change", updatePrice);
 
     // "input" as well as "change", so the total keeps up while someone is still
     // typing or holding down an arrow key.

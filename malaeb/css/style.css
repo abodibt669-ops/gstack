@@ -390,6 +390,20 @@ html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
 .wait-notice li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 @media(max-width:560px){.group-facts{grid-template-columns:1fr 1fr}.group-share-row{flex-direction:column}.group-share-row .btn{width:100%}.btn-whatsapp{justify-self:stretch;text-align:center}}
 
+/* ---------- TIME-BASED PRICES (owner/prices.php, booking.php) ---------- */
+.back-link{display:inline-block;margin-bottom:12px;font-weight:700;color:var(--pitch)}
+.back-link::before{content:"← "}
+html[dir="rtl"] .back-link::before{content:"→ "}
+.price-rules{margin:12px 0 4px;padding:10px 12px;border-radius:12px;background:#eafbef;color:#12673a}
+.price-rules-title{font-weight:800;margin-bottom:4px}
+.price-rules ul{list-style:none;display:grid;gap:4px}
+.price-rules li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.day-boxes{border:0;display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.day-boxes legend{font-weight:700;margin-bottom:6px}
+.day-box{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-weight:600;cursor:pointer}
+.day-box input{width:auto;margin:0}
+.card.section-gap{margin-top:28px}
+
 /* ---------- OPENING (index.html, js/opening.js, js/opening/frames.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest
    of the site. The camera move is pictures drawn on a canvas; "flat" = still

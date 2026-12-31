@@ -87,6 +87,7 @@ foreach ($php as $file) {
 foreach (SPORTS as $s) $keys[$s] = 'SPORTS';
 foreach (COURT_STATUSES as $label) $keys[$label] = 'COURT_STATUSES';
 foreach (['Confirmed', 'Pending', 'Cancelled'] as $s) $keys[$s] = 'booking status';
+foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $s) $keys[$s] = 'PRICE_DAY_NAMES';
 
 $missing = array_keys(array_diff_key($keys, $ar));
 check('every English sentence used anywhere has an Arabic translation', [], $missing);

@@ -1,0 +1,27 @@
+<section class="section container">
+  <a class="back-link" href="dashboard.php">{{t:My courts}}</a>
+  <h1 class="section-title section-title-sm"><bdi>{{court}}</bdi> · {{t:Cheaper hours}}</h1>
+  <p class="muted">{{t:Make quiet hours cheaper to fill them. Every other hour costs the court's price:}} <strong>{{base}} {{t:SAR/hr}}</strong>.</p>
+  {{alerts}}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Days}}</th><th>{{t:Time}}</th><th>{{t:Price/hr}}</th><th>{{t:Actions}}</th></tr></thead>
+      <tbody>{{rows}}</tbody>
+    </table>
+  </div>
+  <div class="card form-card section-gap">
+    <h2>{{t:Add cheaper hours}}</h2>
+    <form method="POST" action="prices.php?id={{court_id}}">
+      {{csrf}}
+      <input type="hidden" name="court_id" value="{{court_id}}">
+      <fieldset class="day-boxes"><legend>{{t:Days}}</legend>{{boxes}}</fieldset>
+      <label for="start_time">{{t:From}}</label>
+      <input type="time" id="start_time" name="start_time" step="1800" value="{{f_start}}" required>
+      <label for="end_time">{{t:To}}</label>
+      <input type="time" id="end_time" name="end_time" step="1800" value="{{f_end}}" required>
+      <label for="price_per_hour">{{t:Price per hour (SAR)}}</label>
+      <input type="number" id="price_per_hour" name="price_per_hour" min="1" step="1" value="{{f_price}}" required>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Save}}</button></div>
+    </form>
+  </div>
+</section>

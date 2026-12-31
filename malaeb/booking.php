@@ -123,7 +123,8 @@ if (isPost() && $court) {
                 $error = __("This time slot is already booked. Please choose another time.");
                 if ($groups) $offerWait = ['date' => $date, 'start' => $start, 'end' => $end];
             } else {
-                $total = round(slot_hours($start, $end) * (float)$court['price_per_hour'], 2);
+                // Quiet hours the owner made cheaper are priced in (includes/prices.php).
+                $total = slot_price($conn, $court, $date, $start, $end);
                 // Saved as 'pending' (unpaid). It only becomes 'confirmed' after
                 // the payment is verified in payment_callback.php.
                 $ins = $conn->prepare(
@@ -180,7 +181,11 @@ if (!$court) {
         'time'     => time_range($offerWait['start'], $offerWait['end']),
     ])->html : '';
 
+    $rules = court_price_rules($conn, (int)$court['court_id']);
     $content = view('booking.html', [
+        'price_rules' => raw(price_rules_html($rules)),
+        'rules_json'  => json_encode(array_map(fn($r) => ['d' => $r['days'], 's' => substr($r['start_time'], 0, 5),
+                                                          'e' => substr($r['end_time'], 0, 5), 'p' => (float)$r['price_per_hour']], $rules)),
         'sport'    => __($court['sport_type']),
         'name'     => $court['name'],
         'location' => $court['location'],
