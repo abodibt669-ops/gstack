@@ -211,6 +211,42 @@ check('a friendship is one row per pair, lower id first', [[3, 7], [3, 7]], [fri
 check('both teams fit one group booking', true, TEAM_MAX_MEMBERS * 2 <= GROUP_MAX_PLAYERS);
 check('six skills and team play for every sport, padel and basketball too', [6, 6, 6, 6, 6], array_map('count', array_values(PLAYER_SKILLS)));
 
+// ---------------------------------------------------------------
+echo "\nMonthly tournaments, results both sides confirm, titles (includes/leagues.php, includes/titles.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/leagues.php';
+require_once __DIR__ . '/../includes/titles.php';
+check('a score counts only when both captains give the same one', ['state' => 'agreed', 'home' => 3, 'away' => 1, 'result' => 'home'], score_state([3, 1], [3, 1]));
+check('different scores: disputed, nothing counts', ['disputed', null], [score_state([3, 1], [1, 3])['state'], score_state([3, 1], [1, 3])['result']]);
+check('one captain only: still waiting', ['pending', 'pending'], [score_state([2, 2], null)['state'], score_state(null, null)['state']]);
+check('a level score is a draw', 'draw', score_state([2, 2], [2, 2])['result']);
+check('scores: whole numbers 0 to SCORE_MAX only', [0, 12, null, null, null], [valid_score('0'), valid_score('12'), valid_score('-1'), valid_score('2.5'), valid_score((string)(SCORE_MAX + 1))]);
+$pairs = function (array $ids) { $all = []; foreach (round_robin($ids) as $r) foreach ($r as [$a, $b]) { $k = [min($a, $b), max($a, $b)]; $all[] = implode('-', $k); } sort($all); return $all; };
+check('every team plays every other once (4 teams: 3 rounds, 6 matches)', [3, ['1-2', '1-3', '1-4', '2-3', '2-4', '3-4']], [count(round_robin([1, 2, 3, 4])), $pairs([1, 2, 3, 4])]);
+check('an odd number of teams: one rests each round (5 teams: 5 rounds, 10 matches)', [5, 10, true],
+    [count(round_robin([1, 2, 3, 4, 5])), count($pairs([1, 2, 3, 4, 5])), count(array_unique($pairs([1, 2, 3, 4, 5]))) === 10]);
+$noDouble = true; foreach (round_robin([1, 2, 3, 4, 5, 6]) as $r) { $seen = array_merge(...$r); if (count($seen) !== count(array_unique($seen))) $noDouble = false; }
+check('no team plays twice on one night', true, $noDouble);
+check('nights in a month: the chosen week days after registration closes', ['2027-02-04', '2027-02-11', '2027-02-18', '2027-02-25'],
+    month_nights('2027-02', [4], new DateTimeImmutable('2027-01-20 12:00'), '18:00:00'));
+check('a night that starts after registration closes still counts', ['2027-02-11', '2027-02-18', '2027-02-25'], month_nights('2027-02', [4], new DateTimeImmutable('2027-02-04 18:00'), '18:00:00'));
+check('slots in a night: 18:00 to 21:30, 60 minutes -> 3', [['18:00:00', '19:00:00'], ['19:00:00', '20:00:00'], ['20:00:00', '21:00:00']], night_slots('18:00:00', '21:30:00', 60));
+check('capacity: 6 teams need 5 nights of 3 matches; 5 teams need 5 nights of 2', [[5, 3], [5, 2]], [league_capacity(6), league_capacity(5)]);
+$plan = league_plan([11, 12, 13, 14], ['2027-02-04', '2027-02-11', '2027-02-18', '2027-02-25'], '18:00:00', '20:00:00', 60);
+check('the plan: a round a night, matches one after another, the extra night unused', [6, ['2027-02-04', '2027-02-11', '2027-02-18'], ['18:00:00', '19:00:00']],
+    [count($plan), array_values(array_unique(array_column($plan, 'date'))), array_values(array_unique(array_column($plan, 'start')))]);
+check('the plan refuses what does not fit', [null, null], [league_plan([1, 2, 3, 4], ['2027-02-04', '2027-02-11'], '18:00:00', '20:00:00', 60),
+                                                         league_plan([1, 2, 3, 4], ['2027-02-04', '2027-02-11', '2027-02-18'], '18:00:00', '19:00:00', 60)]);
+$tbl = league_standings([1 => 'Hawks', 2 => 'Owls', 3 => 'Bees'], [
+    ['home' => 1, 'away' => 2, 'home_score' => 3, 'away_score' => 1, 'result' => 'home'],
+    ['home' => 2, 'away' => 3, 'home_score' => 2, 'away_score' => 2, 'result' => 'draw'],
+    ['home' => 3, 'away' => 1, 'home_score' => 9, 'away_score' => 9, 'result' => null],      // not agreed: not counted
+]);
+check('the table: agreed results only; points, then difference', [['Hawks', 1, 3, 1], ['Bees', 1, 1, 2], ['Owls', 2, 1, 3]],
+    array_map(fn($r) => [$r['name'], $r['played'], $r['points'], $r['place']], $tbl));
+check('a missed game counts with two players saying so, or the only other player', [false, true, true, false], [no_show_counts(1, 5), no_show_counts(2, 5), no_show_counts(1, 1), no_show_counts(0, 1)]);
+check('last month from 2027-01-10', ['2026-12-01', '2027-01-01', '2026-12'], last_month(new DateTimeImmutable('2027-01-10 15:00')));
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);
