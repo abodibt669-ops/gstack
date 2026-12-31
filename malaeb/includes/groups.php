@@ -269,8 +269,8 @@ function group_open_share(mysqli $conn, int $groupId, int $userId, string $kind)
 //   closed     the group was cancelled or finished while they paid
 //   full       every place was paid for by others meanwhile
 //   taken      the last place was paid, but the slot had gone to someone else
-// The last three mean money came in that no place answers. What is refunded
-// is not decided yet, so it is logged for whoever handles that.
+// The last three mean money came in that no place answers: it is logged and
+// refunded in full (includes/refunds.php).
 function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string {
     $conn->begin_transaction();
     try {
@@ -298,6 +298,9 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
             $x->execute();
             $conn->commit();
             audit('group.paid_but_no_place', ['group' => (int)$g['group_id'], 'share' => $shareId, 'payment' => $paymentId, 'why' => $outcome]);
+            if (function_exists('refund_no_place')) {
+                refund_no_place($conn, (int)$share['user_id'], $paymentId, share_paid_halalas($conn, $shareId), ['booking' => (int)$g['booking_id'], 'share' => $shareId]);
+            }
             return $outcome;
         }
 
@@ -328,6 +331,7 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
             $c->execute();
             $conn->commit();
             audit('group.paid_but_slot_taken', ['group' => (int)$g['group_id'], 'booking' => (int)$g['booking_id']]);
+            if (function_exists('cancel_refunds')) cancel_refunds($conn, (int)$g['booking_id'], 'unfilled');
             return 'taken';
         }
         if ($isFirst) {
@@ -354,6 +358,7 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
             $c->execute();
             $conn->commit();
             audit('group.paid_but_slot_taken', ['group' => (int)$g['group_id'], 'booking' => (int)$g['booking_id']]);
+            if (function_exists('cancel_refunds')) cancel_refunds($conn, (int)$g['booking_id'], 'unfilled');
             group_tell($conn, $g, 'taken');
             return 'taken';
         }
@@ -363,6 +368,7 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
         $conn->commit();
         audit('group.confirmed', ['group' => (int)$g['group_id'], 'booking' => (int)$g['booking_id'], 'players' => (int)$g['players']]);
         group_tell($conn, $g, 'confirmed');
+        if (function_exists('refund_rebooked')) refund_rebooked($conn, (int)$g['booking_id']);
         return 'confirmed';
     } catch (mysqli_sql_exception $e) {
         $conn->rollback();
@@ -408,6 +414,7 @@ function group_settle(mysqli $conn): void {
         $n = group_counts($conn, (int)$g['group_id']);
         audit('group.not_paid_in_time', ['group' => (int)$g['group_id'], 'booking' => (int)$g['booking_id'],
                                           'paid' => $n['paid'], 'of' => (int)$g['players']]);
+        if (function_exists('cancel_refunds')) cancel_refunds($conn, (int)$g['booking_id'], 'unfilled');
         if ($g['hold_until'] !== null) group_tell($conn, $g, 'cancelled');
         waitlist_sweep($conn, (int)$g['court_id'], $g['booking_date']);
     }

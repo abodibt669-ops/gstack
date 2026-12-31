@@ -8,6 +8,14 @@ requireOwner('../');
 $isAdmin = isAdmin();
 $ownerId = (int)$_SESSION['user_id'];
 
+// The court calls a booking off (the court itself, weather or a fault): whoever
+// paid is refunded in full by the refund policy (includes/refunds.php).
+if (isPost() && input($_POST, 'action') === 'court_cancel' && refunds_ready($conn)) {
+    csrf_check();
+    court_cancel_post($conn, $isAdmin ? 0 : $ownerId);
+    redirect('dashboard.php');
+}
+
 // --- headline numbers -------------------------------------------------
 // Revenue counts confirmed bookings only: a pending hold is unpaid, and
 // counting it would show an owner money that may never arrive.
@@ -58,7 +66,9 @@ if ($rows === '') {
 }
 
 // --- upcoming bookings on their courts --------------------------------
-$sql = "SELECT b.booking_date, b.start_time, b.end_time, b.total_price, b.status,
+$sql = "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status,
+               TIMESTAMP(b.booking_date, b.end_time) <= NOW() AS ended,
+               " . group_flag_sql('b') . " AS is_group,
                c.name AS court_name, u.full_name AS player
         FROM bookings b
         JOIN courts c ON c.court_id = b.court_id
@@ -72,8 +82,11 @@ $stmt->execute();
 $bk = $stmt->get_result();
 
 $bookingRows = '';
+$refunds = refunds_ready($conn);
 while ($b = $bk->fetch_assoc()) {
+    $cancellable = $refunds && (int)$b['ended'] === 0 && ($b['status'] === 'confirmed' || ($b['status'] === 'pending' && (int)$b['is_group'] === 1));
     $bookingRows .= view('owner/booking_row.html', [
+        'actions' => raw($cancellable ? court_cancel_form('dashboard.php', (int)$b['booking_id']) : '<span class="muted">-</span>'),
         'court'  => $b['court_name'],
         'player' => $b['player'],
         'date'   => $b['booking_date'],
@@ -84,7 +97,7 @@ while ($b = $bk->fetch_assoc()) {
     ])->html;
 }
 if ($bookingRows === '') {
-    $bookingRows = '<tr><td colspan="6" class="muted">' . e(__('No upcoming bookings yet.')) . '</td></tr>';
+    $bookingRows = '<tr><td colspan="7" class="muted">' . e(__('No upcoming bookings yet.')) . '</td></tr>';
 }
 
 $content = view('owner/dashboard.html', [

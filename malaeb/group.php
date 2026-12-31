@@ -120,6 +120,7 @@ if ($stage === 'collecting' && ($organizer || ($mine && $mine['status'] === 'pai
 
 render_page('Group booking', view('group.html', [
     'alerts'    => take_flash(),
+    'policy'    => checkout_policy_html(0, new DateTimeImmutable($g['booking_date'] . ' ' . $g['start_time']), 'group'),
     'sport'     => __($g['sport_type']),
     'court'     => $g['court_name'],
     'location'  => $g['location'],

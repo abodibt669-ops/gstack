@@ -39,12 +39,14 @@ $n->execute();
 $weeks = (int)$n->get_result()->fetch_assoc()['n'];
 $description = __('Weekly booking') . ' — ' . __($s['sport_type']) . ' — ' . $s['court_name'] . ' ('
              . __(':count weeks', ['count' => $weeks]) . ', ' . ltr_isolate(substr($s['start_time'], 0, 5) . '–' . substr($s['end_time'], 0, 5)) . ')';
-$amount = payment_amount_halalas($s['total_price']);
+$credit = credit_offer($conn, (int)$_SESSION['user_id'], 'series', $seriesId, payment_amount_halalas($s['total_price']));
+$amount = payment_amount_halalas($s['total_price']) - $credit;
 
 if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
     render_page('Checkout', view('pay.html', [
-        'desc' => $description, 'amount' => number_format((float)$s['total_price'], 2),
+        'desc' => $description, 'amount' => halalas_label($amount),
         'action' => 'series_callback.php?series=' . $seriesId, 'ref_name' => 'series', 'ref_id' => $seriesId,
+        'policy' => checkout_policy_html($credit, null, 'series'),
         'csrf' => csrf_field(),
     ]));
     return;

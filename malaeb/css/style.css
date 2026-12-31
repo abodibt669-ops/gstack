@@ -562,3 +562,13 @@ body:has(.opening) .site-header{position:fixed;inset-inline:0;top:0;width:100%}
 .site-header.on-dark .brand,.site-header.on-dark .nav-links a:not(.btn-primary){color:var(--chalk)}
 .site-header.on-dark .btn-outline,.site-header.on-dark .lang-switch{border-color:rgba(241,243,236,.55);color:var(--chalk)}
 @media(prefers-reduced-motion:reduce){.op-cue svg{animation:none}}
+/* the refund policy */
+.refund-policy{margin:16px 0;padding:14px 16px;border:2px solid var(--line);border-radius:12px;background:#fafbf8}
+.refund-policy-title{margin:0 0 6px;font-weight:700}
+.refund-policy ul{margin:0;padding-inline-start:20px}
+.refund-policy li{margin:3px 0;font-size:14px;line-height:1.45}
+.credit-line{font-weight:700;color:var(--pitch)}
+.refund-note{font-size:13px;font-weight:700;color:var(--pitch)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.court-cancel{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.court-cancel .select-sm{width:auto;padding:6px 8px;font-size:13px;border-radius:8px}

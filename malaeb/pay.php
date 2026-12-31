@@ -72,8 +72,10 @@ if ((int)$b['lapsed'] === 1 || (int)$b['started'] === 1) {
     redirect('my_bookings.php');
 }
 
-$amountHalalas = payment_amount_halalas($b['total_price']);
-$amountLabel   = number_format((float)$b['total_price'], 2);
+// Any 10% credit (the court cancelled an earlier booking) comes off first.
+$credit        = credit_offer($conn, (int)$_SESSION['user_id'], 'booking', (int)$b['booking_id'], payment_amount_halalas($b['total_price']));
+$amountHalalas = payment_amount_halalas($b['total_price']) - $credit;
+$amountLabel   = halalas_label($amountHalalas);
 // The date and time read left to right on the Arabic page too (ltr_isolate).
 $description   = __($b['sport_type']) . ' — ' . $b['court_name']
                . ' (' . ltr_isolate($b['booking_date'] . ' '
@@ -87,6 +89,7 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
         'action'     => 'payment_callback.php?booking_id=' . (int)$b['booking_id'],
         'ref_name'   => 'booking_id',
         'ref_id'     => (int)$b['booking_id'],
+        'policy'     => checkout_policy_html($credit, new DateTimeImmutable($b['booking_date'] . ' ' . $b['start_time'])),
         'csrf'       => csrf_field(),
     ]);
     render_page('Checkout', $content);

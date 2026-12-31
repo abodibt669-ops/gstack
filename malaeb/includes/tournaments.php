@@ -51,12 +51,14 @@ function tournament_teams(mysqli $conn, int $id): array {
     return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 }
 
-// Cancel a tournament: the court is free again, captains are told.
-function tournament_cancel(mysqli $conn, array $t): void {
+// Cancel a tournament: the court is free again, captains are told, and every
+// paid team's fee comes back in full, with the court-cancel credit for the
+// captain (includes/refunds.php). Returns halalas refunded, -1 if it was not open.
+function tournament_cancel(mysqli $conn, array $t): int {
     $c = $conn->prepare("UPDATE tournaments SET status = 'cancelled' WHERE tournament_id = ? AND status = 'open'");
     $c->bind_param("i", $t['tournament_id']);
     $c->execute();
-    if (!$c->affected_rows) return;
+    if (!$c->affected_rows) return -1;
     if ($t['booking_id']) {
         $b = $conn->prepare("UPDATE bookings SET status = 'cancelled' WHERE booking_id = ?");
         $b->bind_param("i", $t['booking_id']);
@@ -68,9 +70,24 @@ function tournament_cancel(mysqli $conn, array $t): void {
     $p = $conn->prepare("SELECT DISTINCT u.phone FROM tournament_teams x JOIN users u ON u.user_id = x.captain_id WHERE x.tournament_id = ? AND x.status = 'paid'");
     $p->bind_param("i", $t['tournament_id']);
     $p->execute();
-    $vars = ['name' => $t['name'], 'when' => $t['play_date']];
-    $text = in_both_langs(fn() => __('Wagti: the tournament :name on :when was cancelled by the court.', $vars));
-    foreach ($p->get_result()->fetch_all(MYSQLI_ASSOC) as $r) sms_notify((string)$r['phone'], $text);
+    $captains = $p->get_result()->fetch_all(MYSQLI_ASSOC);   // read before the next query
+    $vars = ['name' => $t['name'], 'when' => $t['play_date'], 'pct' => defined('COURT_CANCEL_CREDIT_PERCENT') ? COURT_CANCEL_CREDIT_PERCENT : 0];
+    $text = in_both_langs(fn() => function_exists('refunds_ready') && refunds_ready($conn)
+        ? __('Wagti: the tournament :name on :when was cancelled by the court. Your fee is refunded in full, and you get :pct% off your next booking.', $vars)
+        : __('Wagti: the tournament :name on :when was cancelled by the court.', $vars));
+    foreach ($captains as $r) sms_notify((string)$r['phone'], $text);
     audit('tournament.cancelled', ['tournament' => (int)$t['tournament_id'], 'paid_teams' => (int)$t['paid']]);
+    $refunded = 0;
+    if (function_exists('refunds_ready') && refunds_ready($conn)) {
+        $paid = $conn->prepare("SELECT team_id, captain_id, payment_id FROM tournament_teams WHERE tournament_id = ? AND status = 'paid'");
+        $paid->bind_param("i", $t['tournament_id']);
+        $paid->execute();
+        foreach ($paid->get_result()->fetch_all(MYSQLI_ASSOC) as $team) {
+            $refunded += refund_issue($conn, (int)$team['captain_id'], (string)$team['payment_id'], (int)$t['fee_halalas'], 'court',
+                                      ['booking' => (int)$t['booking_id'], 'team' => (int)$team['team_id']]);
+            credit_give($conn, (int)$team['captain_id'], (int)$t['booking_id']);
+        }
+    }
     if (function_exists('waitlist_sweep') && groups_ready($conn)) waitlist_sweep($conn, (int)$t['court_id'], $t['play_date']);
+    return $refunded;
 }

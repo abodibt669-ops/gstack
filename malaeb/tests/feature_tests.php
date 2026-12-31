@@ -2,7 +2,8 @@
 // ============================================================
 //  feature_tests.php — the decisions behind the features added after group
 //  booking, that need no database: time-based prices, weekly bookings,
-//  player cards, ratings and points, finding a player nearby, tournaments.
+//  player cards, ratings and points, finding a player nearby, tournaments,
+//  the refund policy.
 //
 //  Run it from the malaeb folder:   php tests/feature_tests.php
 // ============================================================
@@ -84,6 +85,22 @@ check('registration is open until it closes, then not', [true, false, false],
 check('a tournament has at most 16 teams by default', 16, TOURNAMENT_MAX_TEAMS);
 check('after logging in, a player can be brought back to a tournament page too', [true, false],
     [return_to_ok('tournament.php?id=12'), return_to_ok('tournament.php?id=12&x=//evil')]);
+
+// ---------------------------------------------------------------
+echo "\nThe refund policy (includes/refunds.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/refunds.php';
+$at = fn(string $t) => new DateTimeImmutable($t);
+$game = $at('2027-01-10 20:00');
+check('defaults: 24h for a full refund, half later, one free move until 6h before, 10% after a court cancels',
+    [24, 50, 1, 6, 10], [REFUND_FULL_HOURS, REFUND_LATE_PERCENT, FREE_MOVES, MOVE_UNTIL_HOURS, COURT_CANCEL_CREDIT_PERCENT]);
+check('cancel 2 days ahead: everything back', [18000, 'early'], refund_for_cancel(18000, $at('2027-01-08 20:00'), $game));
+check('cancel exactly 24 hours ahead: still everything back', [18000, 'early'], refund_for_cancel(18000, $at('2027-01-09 20:00'), $game));
+check('cancel a minute later: half back', [9000, 'late'], refund_for_cancel(18000, $at('2027-01-09 20:01'), $game));
+check('half of an odd number of halalas rounds down (the other half has the extra halala)', [4500, 'late'], refund_for_cancel(9001, $at('2027-01-10 10:00'), $game));
+check('a move is free up to 6 hours before', [true, true, false], [can_move(0, $at('2027-01-08 09:00'), $game), can_move(0, $at('2027-01-10 14:00'), $game), can_move(0, $at('2027-01-10 14:01'), $game)]);
+check('one free move: not a second one', false, can_move(1, $at('2027-01-01 09:00'), $game));
+check('the deadlines shown before payment', ['2027-01-09 20:00', '2027-01-10 14:00'], array_map(fn($d) => $d->format('Y-m-d H:i'), refund_deadlines($game)));
 
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";

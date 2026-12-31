@@ -71,6 +71,7 @@ if ($t['status'] !== 'open') {
 
 render_page('Tournament', view('tournament.html', [
     'alerts' => take_flash(),
+    'policy' => checkout_policy_html(0, null, 'tournament'),
     'name' => $t['name'], 'sport' => __($t['sport_type']), 'court' => $t['court_name'], 'location' => $t['location'],
     'date' => $t['play_date'], 'time' => time_range($t['start_time'], $t['end_time']),
     'size' => __(':count a side', ['count' => (int)$t['team_size']]), 'fee' => halalas_label((int)$t['fee_halalas']),

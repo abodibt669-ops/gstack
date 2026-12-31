@@ -14,6 +14,12 @@ $groups = groups_ready($conn);
 if (isPost() && input($_POST, 'action') === 'cancel') {
     csrf_check();
     $bid = (int)($_POST['booking_id'] ?? 0);
+    // A group still being paid for was never a confirmed booking: everyone who
+    // paid gets it all back. Anything confirmed follows the time rule.
+    $was = $conn->prepare("SELECT status FROM bookings WHERE booking_id = ? AND user_id = ?");
+    $was->bind_param("ii", $bid, $me);
+    $was->execute();
+    $collecting = ($was->get_result()->fetch_assoc()['status'] ?? '') === 'pending';
     // Only before it starts, the same rule the page uses for showing the
     // button. Cancelling one already played would wipe a used, paid hour
     // off the owner's earnings. A group booking can also be called off by its
@@ -30,6 +36,7 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
     $stmt->bind_param("ii", $bid, $me);
     $stmt->execute();
     $done = $stmt->affected_rows > 0;
+    $back = 0;
 
     if ($done) {
         audit('booking.cancelled', ['booking' => $bid]);
@@ -38,8 +45,11 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
                 $s = $conn->prepare("UPDATE group_shares SET status = 'cancelled' WHERE group_id = ? AND status = 'pending'");
                 $s->bind_param("i", $grp['group_id']);
                 $s->execute();
-                group_tell($conn, $grp, 'called_off');
             }
+        }
+        $back = cancel_refunds($conn, $bid, $collecting ? 'unfilled' : 'customer');
+        if ($groups) {
+            if ($grp ?? null) group_tell($conn, $grp, 'called_off');
             $b = $conn->prepare("SELECT court_id, booking_date FROM bookings WHERE booking_id = ?");
             $b->bind_param("i", $bid);
             $b->execute();
@@ -50,7 +60,11 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
     // Say something either way. The old code showed a blank message when the
     // cancel did nothing, so a failed cancel looked identical to a page reload.
     $done
-        ? flash('success', __("Booking cancelled."))
+        ? flash('success', match (true) {
+              $back > 0 && ($grp ?? null) => __('Group booking cancelled. :sar SAR in all is being refunded to everyone who paid.', ['sar' => halalas_label($back)]),
+              $back > 0                   => __('Booking cancelled. :sar SAR is being refunded.', ['sar' => halalas_label($back)]),
+              default                     => __("Booking cancelled."),
+          })
         : flash('error', __("That booking could not be cancelled. It may already be cancelled."));
     redirect('my_bookings.php');
 }
@@ -59,12 +73,22 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
 if (isPost() && input($_POST, 'action') === 'stop_series' && series_ready($conn)) {
     csrf_check();
     $sid = (int)($_POST['series_id'] ?? 0);
+    // The paid weeks to come, so each can be refunded by its own date.
+    $wk = $conn->prepare("SELECT booking_id FROM bookings WHERE series_id = ? AND user_id = ? AND status = 'confirmed'
+                          AND TIMESTAMP(booking_date, start_time) > NOW()");
+    $wk->bind_param("ii", $sid, $me);
+    $wk->execute();
+    $paidWeeks = array_column($wk->get_result()->fetch_all(MYSQLI_ASSOC), 'booking_id');
     $n = series_stop($conn, $sid, $me);
+    $back = 0;
     if ($n) {
         audit('series.stopped', ['series' => $sid, 'weeks' => $n]);
+        foreach ($paidWeeks as $wid) $back += cancel_refunds($conn, (int)$wid, 'customer');
         if ($groups) waitlist_sweep($conn);
     }
-    $n ? flash('success', __('Weekly booking stopped: :count weeks to come were cancelled.', ['count' => $n]))
+    $n ? flash('success', $back > 0
+            ? __('Weekly booking stopped: :count weeks to come were cancelled. :sar SAR is being refunded.', ['count' => $n, 'sar' => halalas_label($back)])
+            : __('Weekly booking stopped: :count weeks to come were cancelled.', ['count' => $n]))
        : flash('error', __('There are no weeks to come left in that booking.'));
     redirect('my_bookings.php');
 }
@@ -87,7 +111,7 @@ if ($cards) points_award_matches($conn);
 // Their own bookings, plus group bookings they paid a share of.
 $stmt = $conn->prepare($groups
     ? "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.hold_until,
-              b.court_id, " . series_col('b') . " AS series_id,
+              b.court_id, " . series_col('b') . " AS series_id, " . moves_col('b') . " AS moves_used,
               b.user_id = ? AS mine,
               TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
               c.name AS court_name, c.sport_type,
@@ -100,7 +124,7 @@ $stmt = $conn->prepare($groups
           OR g.group_id IN (SELECT group_id FROM group_shares WHERE user_id = ? AND status = 'paid')
        ORDER BY b.booking_date DESC, b.start_time"
     : "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status,
-              NULL AS hold_until, b.court_id, " . series_col('b') . " AS series_id, 1 AS mine,
+              NULL AS hold_until, b.court_id, " . series_col('b') . " AS series_id, " . moves_col('b') . " AS moves_used, 1 AS mine,
               TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
               c.name AS court_name, c.sport_type, NULL AS token, NULL AS players, 0 AS paid_places, 0 AS my_paid
        FROM bookings b JOIN courts c ON c.court_id = b.court_id
@@ -119,10 +143,15 @@ if (series_ready($conn)) {
     $lw->execute();
     foreach ($lw->get_result()->fetch_all(MYSQLI_ASSOC) as $r) $lastWeek[(int)$r['series_id']] = $r;
 }
-$series_actions = function (array $b) use ($lastWeek): string {
+$series_actions = function (array $b) use ($lastWeek, $conn): string {
     $sid = (int)$b['series_id'];
+    $q = __('Stop this weekly booking? Every week still to come is cancelled.');
+    if (refunds_ready($conn)) {
+        $q .= ' ' . __('Each week is refunded by its own date: in full if it is :hours hours or more away, :pct% if it is closer.',
+                       ['hours' => REFUND_FULL_HOURS, 'pct' => REFUND_LATE_PERCENT]);
+    }
     $out = post_button('my_bookings.php', ['action' => 'stop_series', 'series_id' => $sid], __('Stop weekly'),
-                       'btn btn-outline btn-sm', __('Stop this weekly booking? Every week still to come is cancelled.'))->html;
+                       'btn btn-outline btn-sm', $q)->html;
     if (isset($lastWeek[$sid]) && $lastWeek[$sid]['last'] === $b['booking_date']) {
         $next = (new DateTimeImmutable($b['booking_date']))->modify('+7 days')->format('Y-m-d');
         $out .= '<a class="btn btn-primary btn-sm" href="booking.php?' . e(http_build_query(['court_id' => (int)$b['court_id'], 'date' => $next,
@@ -132,8 +161,19 @@ $series_actions = function (array $b) use ($lastWeek): string {
     return $out;
 };
 
-$cancelButton = fn(array $b, string $q) => post_button('my_bookings.php',
-    ['action' => 'cancel', 'booking_id' => $b['booking_id']], __('Cancel'), 'btn btn-danger btn-sm', $q)->html;
+// The cancel button says what the refund policy gives right now.
+$refunds = refunds_ready($conn);
+$cancelButton = function (array $b, bool $group = false, bool $collecting = false) use ($conn): string {
+    [$label, $q] = cancel_button_text($conn, $b, $group, $collecting);
+    return post_button('my_bookings.php', ['action' => 'cancel', 'booking_id' => $b['booking_id']], $label, 'btn btn-danger btn-sm', $q)->html;
+};
+// One free move, until MOVE_UNTIL_HOURS before the time (before migration 011:
+// moving as before).
+$moveButton = function (array $b) use ($refunds): string {
+    if ($refunds && !can_move((int)$b['moves_used'], new DateTimeImmutable(), new DateTimeImmutable($b['booking_date'] . ' ' . $b['start_time']))) return '';
+    return '<a class="btn btn-dark btn-sm" href="edit_booking.php?id=' . (int)$b['booking_id'] . '">'
+         . e($refunds ? __('Move (free, once)') : __('Edit')) . '</a>';
+};
 
 if ($bookings->num_rows === 0) {
     $body = view('my_bookings_empty.html');
@@ -160,11 +200,11 @@ if ($bookings->num_rows === 0) {
             $actions = '<div class="row-actions">' . $open . '</div>';
         } elseif ($isGroup && !$isPast && in_array($status, ['pending', 'confirmed'], true)) {
             $actions = '<div class="row-actions">' . $open
-                . $cancelButton($b, __('Cancel this group booking? Everyone who paid a share is told by text.')) . '</div>';
+                . $cancelButton($b, true, $status === 'pending') . '</div>';
         } elseif ($status === 'confirmed' && !$isPast) {
             $actions = '<div class="row-actions">'
-                . '<a class="btn btn-dark btn-sm" href="edit_booking.php?id=' . (int)$b['booking_id'] . '">' . e(__('Edit')) . '</a>'
-                . $cancelButton($b, $b['series_id'] ? __('Cancel this week only?') : __('Cancel this booking?'))
+                . $moveButton($b)
+                . $cancelButton($b)
                 . ($b['series_id'] ? $series_actions($b) : '')
                 . '</div>';
         } elseif ($status === 'pending' && !$isPast && $b['series_id']) {
@@ -178,6 +218,11 @@ if ($bookings->num_rows === 0) {
                 . (int)$b['booking_id'] . '">' . e(__('Pay now')) . '</a>';
         } else {
             $actions = $open ?: '<span class="muted">-</span>';
+        }
+        // What came back on a cancelled booking.
+        if ($refunds && $status === 'cancelled' && ($got = refunded_for($conn, (int)$b['booking_id'], $me)) > 0) {
+            $actions = '<div class="row-actions"><span class="refund-note">' . e(__('Refunded :sar SAR', ['sar' => halalas_label($got)])) . '</span>'
+                     . ($open ? $open : '') . '</div>';
         }
 
         $sport = __($b['sport_type']);
@@ -221,9 +266,12 @@ foreach (waitlist_for_user($conn, $me) as $w) {
 $waitlist = $waits !== '' ? view('my_bookings_waitlist.html', ['rows' => raw($waits)]) : '';
 
 $pts = $cards ? points_balance($conn, $me) : 0;
+$credits = credits_waiting($conn, $me);
 $content = view('my_bookings.html', [
-    'points'   => raw($cards ? '<p class="points-line"><a href="player.php">' . e(__('Your points: :points', ['points' => $pts])) . '</a> · '
-                      . e(__('worth :sar SAR off your own share of a group booking', ['sar' => halalas_label($pts * POINT_VALUE_HALALAS)])) . '</p>' : ''),
+    'points'   => raw(($cards ? '<p class="points-line"><a href="player.php">' . e(__('Your points: :points', ['points' => $pts])) . '</a> · '
+                      . e(__('worth :sar SAR off your own share of a group booking', ['sar' => halalas_label($pts * POINT_VALUE_HALALAS)])) . '</p>' : '')
+                  . ($credits ? '<p class="points-line credit-line">' . e(__(':pct% off your next booking, because the court cancelled one of yours. It comes off at the checkout.',
+                                                                         ['pct' => COURT_CANCEL_CREDIT_PERCENT])) . '</p>' : '')),
     'alerts'   => take_flash(),
     'body'     => $body,
     'waitlist' => $waitlist,

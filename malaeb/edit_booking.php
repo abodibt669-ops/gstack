@@ -12,7 +12,7 @@ $stmt = $conn->prepare(
     // Only a paid booking that has not started yet. One that is under way or
     // over has been used: moving it to another day would hand out the same
     // paid hour twice.
-    "SELECT b.booking_id, b.court_id, b.booking_date, b.start_time, b.end_time, b.total_price,
+    "SELECT b.booking_id, b.court_id, b.booking_date, b.start_time, b.end_time, b.total_price, " . moves_col('b') . " AS moves_used,
             c.name AS court_name, c.price_per_hour, c.status AS court_status
      FROM bookings b JOIN courts c ON c.court_id = b.court_id
      WHERE b.booking_id = ? AND b.user_id = ? AND b.status = 'confirmed'
@@ -26,6 +26,18 @@ $booking = $stmt->get_result()->fetch_assoc();
 // would move everyone's game without asking them.
 if ($booking && groups_ready($conn) && group_find($conn, 'booking', (int)$booking['booking_id'])) {
     flash('error', __("A group booking can't be moved. Cancel it and book again if the time has to change."));
+    redirect('my_bookings.php');
+}
+
+// The refund policy: one free move, until MOVE_UNTIL_HOURS before the time.
+// After that the booking can only be cancelled (and refunded by the rule).
+$refunds = refunds_ready($conn);
+if ($booking && $refunds
+    && !can_move((int)$booking['moves_used'], new DateTimeImmutable(), new DateTimeImmutable($booking['booking_date'] . ' ' . $booking['start_time']))) {
+    flash('error', (int)$booking['moves_used'] >= FREE_MOVES
+        ? __('This booking has had its free move already. It can still be cancelled, by the refund policy.')
+        : __('A booking can be moved up to :hours hours before its time. This one is closer than that; it can still be cancelled, by the refund policy.',
+             ['hours' => MOVE_UNTIL_HOURS]));
     redirect('my_bookings.php');
 }
 
@@ -88,9 +100,11 @@ if (isPost() && $booking) {
                 // total_price is what was paid, and stays what was paid: the
                 // length is unchanged, and a later change to the court's hourly
                 // rate is not a reason to rewrite a paid amount.
-                $upd = $conn->prepare(
-                    "UPDATE bookings SET booking_date = ?, start_time = ?, end_time = ?
-                     WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'"
+                $upd = $conn->prepare($refunds
+                    ? "UPDATE bookings SET booking_date = ?, start_time = ?, end_time = ?, moves_used = moves_used + 1
+                       WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'"
+                    : "UPDATE bookings SET booking_date = ?, start_time = ?, end_time = ?
+                       WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'"
                 );
                 $upd->bind_param("sssii", $date, $start, $end, $bid, $_SESSION['user_id']);
                 $upd->execute();
@@ -99,6 +113,8 @@ if (isPost() && $booking) {
                 audit('booking.moved', ['booking' => $bid, 'to' => "$date $start-$end"]);
                 // The old time is free now: tell anyone waiting for it.
                 if (groups_ready($conn)) waitlist_sweep($conn, (int)$booking['court_id'], $booking['booking_date']);
+                // The new time may be one someone cancelled late: their other half.
+                refund_rebooked($conn, $bid);
                 flash('success', __('Booking moved.'));
                 redirect('my_bookings.php');
             }
@@ -124,6 +140,8 @@ if (!$booking) {
         'end'        => $formEnd,
         'max_date'   => (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'),
         'alerts'     => $error ? alert_error($error) : '',
+        'move_note'  => raw($refunds ? '<p class="form-hint move-note">' . e(__('This is the free move (one per booking, up to :hours hours before). After it the booking can be cancelled but not moved again.',
+                                                                              ['hours' => MOVE_UNTIL_HOURS])) . '</p>' : ''),
         'csrf'       => csrf_field(),
     ]);
 }

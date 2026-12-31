@@ -48,6 +48,7 @@ if (players_ready($conn)) {
     $dq->execute();
     $due -= (int)$dq->get_result()->fetch_assoc()['discount_halalas'];
 }
+$due -= credit_amount($conn, 'share', $shareId);
 $result = moyasar_verify_payment($paymentId, $due, (string)($share['invoice_ref'] ?? ''));
 if (!$result['paid']) {
     $suspicious = in_array($result['reason'], ['wrong_invoice', 'unbound_payment', 'amount_mismatch'], true);
@@ -58,13 +59,18 @@ if (!$result['paid']) {
 }
 
 $outcome = group_share_paid($conn, $shareId, $result['id']);
+if (in_array($outcome, ['paid', 'confirmed'], true)) credit_use($conn, 'share', $shareId);
 match ($outcome) {
     'confirmed' => flash('success', __('Payment confirmed. Everyone has paid, so the court is booked. See you on the pitch!')),
     'paid'      => flash('success', (int)$g['organizer_id'] === (int)$_SESSION['user_id']
                         ? __('Your share is paid. Now send the link below to your friends so they can pay theirs.')
                         : __('Your share is paid. The booking is confirmed once everyone has paid.')),
     'already'   => flash('success', __('Your share is already paid.')),
-    'taken'     => flash('error', __('Sorry — that slot was taken while your payment was processing. The group booking was cancelled.')),
-    default     => flash('error', __('Your payment came in after the group was closed, so it does not hold a place. It is on record.')),
+    'taken'     => flash('error', refunds_ready($conn)
+                        ? __('Sorry — that slot was taken while your payment was processing. The group booking was cancelled and everyone who paid is refunded in full.')
+                        : __('Sorry — that slot was taken while your payment was processing. The group booking was cancelled.')),
+    default     => flash('error', refunds_ready($conn)
+                        ? __('Your payment came in after the group was closed, so it does not hold a place. It has been refunded in full.')
+                        : __('Your payment came in after the group was closed, so it does not hold a place. It is on record.')),
 };
 redirect($back);

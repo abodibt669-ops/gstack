@@ -81,7 +81,8 @@ if ($players && (int)$share['covers'] === 1 && empty($_GET['checkout'])) {
 $d = $players ? $conn->prepare("SELECT discount_halalas, points_used FROM group_shares WHERE share_id = ?") : null;
 $disc = 0; $ptsUsed = 0;
 if ($d) { $d->bind_param("i", $shareId); $d->execute(); $row = $d->get_result()->fetch_assoc(); $disc = (int)$row['discount_halalas']; $ptsUsed = (int)$row['points_used']; }
-$due = (int)$share['amount_halalas'] - $disc;
+$credit = credit_offer($conn, (int)$_SESSION['user_id'], 'share', $shareId, (int)$share['amount_halalas'] - $disc);
+$due = (int)$share['amount_halalas'] - $disc - $credit;
 $amountLabel = halalas_label($due);
 $description = __('Group booking') . ' — ' . __($g['sport_type']) . ' — ' . $g['court_name']
              . ' (' . ltr_isolate($g['booking_date'] . ' ' . substr($g['start_time'], 0, 5) . '–' . substr($g['end_time'], 0, 5)) . ')'
@@ -95,6 +96,7 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
         'action'   => 'group_callback.php?share=' . $shareId,
         'ref_name' => 'share',
         'ref_id'   => $shareId,
+        'policy'   => checkout_policy_html($credit, new DateTimeImmutable($g['booking_date'] . ' ' . $g['start_time']), 'group'),
         'csrf'     => csrf_field(),
     ]));
     return;

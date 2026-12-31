@@ -63,7 +63,8 @@ if (PAYMENTS_MODE !== 'live') {
     $paymentId = input($_GET, 'id');
 }
 
-$expected = payment_amount_halalas($b['total_price']);
+// What was due: the price, less any court-cancel credit put on this checkout.
+$expected = payment_amount_halalas($b['total_price']) - credit_amount($conn, 'booking', $bookingId);
 
 // The invoice we created for this booking, recorded by pay.php. The payment
 // coming back has to belong to it, or it is not paying for this booking.
@@ -104,15 +105,17 @@ try {
     $clash = (int)$chk->get_result()->fetch_assoc()['n'] > 0;
 
     if ($clash) {
-        // The slot was taken while payment was processing. Release this booking.
-        // NOTE (live mode): this is where a refund would be triggered, since the
-        // customer paid but cannot be given the slot.
+        // The slot was taken while payment was processing. Release this booking
+        // and refund the payment in full (includes/refunds.php).
         $rel = $conn->prepare("UPDATE bookings SET status = 'cancelled' WHERE booking_id = ? AND user_id = ?");
         $rel->bind_param("ii", $bookingId, $_SESSION['user_id']);
         $rel->execute();
         $conn->commit();
         audit('payment.paid_but_slot_taken', ['booking' => $bookingId, 'payment' => $result['id']]);
-        flash('error', __('Sorry — that slot was taken while your payment was processing. It has been cancelled; you have not kept a confirmed booking.'));
+        $refunded = refund_no_place($conn, (int)$_SESSION['user_id'], (string)$result['id'], $expected, ['booking' => $bookingId]);
+        flash('error', $refunded
+            ? __('Sorry — that slot was taken while your payment was processing. It has been cancelled and your payment refunded in full.')
+            : __('Sorry — that slot was taken while your payment was processing. It has been cancelled; you have not kept a confirmed booking.'));
         redirect('my_bookings.php');
     }
 
@@ -132,5 +135,7 @@ try {
     throw $e;
 }
 
+credit_use($conn, 'booking', $bookingId);
+refund_rebooked($conn, $bookingId);
 flash('success', __('Payment confirmed — your court is booked. See you on the pitch!'));
 redirect('my_bookings.php');

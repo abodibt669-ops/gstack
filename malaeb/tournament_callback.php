@@ -48,7 +48,10 @@ try {
     throw $e;
 }
 audit($st === 'paid' ? 'tournament.team_paid' : 'tournament.paid_but_no_place', ['team' => $teamId, 'payment' => $result['id']]);
+$refunded = $st === 'paid' ? 0 : refund_no_place($conn, (int)$_SESSION['user_id'], (string)$result['id'], (int)$t['fee_halalas'], ['team' => $teamId]);
 $st === 'paid'
     ? flash('success', __('Payment confirmed — your team is in the tournament. Good luck!'))
-    : flash('error', __('Your payment came in after the tournament was full or cancelled, so the team is not in. The payment is on record.'));
+    : flash('error', $refunded
+        ? __('Your payment came in after the tournament was full or cancelled, so the team is not in. It has been refunded in full.')
+        : __('Your payment came in after the tournament was full or cancelled, so the team is not in. The payment is on record.'));
 redirect($back);

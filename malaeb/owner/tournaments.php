@@ -15,8 +15,10 @@ if (isPost()) {
     if (input($_POST, 'action') === 'cancel') {
         $t = tournament_find($conn, (int)($_POST['tournament_id'] ?? 0));
         if ($t && ($isAdmin || (int)$t['owner_id'] === $me)) {
-            tournament_cancel($conn, $t);
-            flash('success', __('Tournament cancelled. Captains who paid were told by text.'));
+            $back = tournament_cancel($conn, $t);
+            flash('success', refunds_ready($conn)
+                ? __('Tournament cancelled. Captains who paid were told by text and refunded :amount SAR in all.', ['amount' => halalas_label(max(0, $back))])
+                : __('Tournament cancelled. Captains who paid were told by text.'));
         }
         redirect('tournaments.php');
     }

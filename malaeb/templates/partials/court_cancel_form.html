@@ -1,0 +1,10 @@
+<form class="inline-form court-cancel" method="POST" action="{{action}}">
+  {{hidden}}
+  <label class="visually-hidden" for="why-{{id}}">{{t:Why}}</label>
+  <select id="why-{{id}}" name="why" class="select-sm">
+    <option value="court">{{t:Court cancels}}</option>
+    <option value="weather">{{t:Weather}}</option>
+    <option value="fault">{{t:A fault}}</option>
+  </select>
+  <button class="btn btn-danger btn-sm" type="submit" data-confirm="{{confirm}}">{{t:Cancel and refund}}</button>
+</form>

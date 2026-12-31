@@ -3,6 +3,7 @@
     <h1>{{t:Edit booking}}</h1>
     <p class="muted"><bdi>{{court_name}}</bdi> · <bdi>{{price}} {{t:SAR/hr}}</bdi></p>
     {{alerts}}
+    {{move_note}}
 
     <form id="bookingForm" method="POST" action="edit_booking.php" data-rate="{{rate}}">
       {{csrf}}

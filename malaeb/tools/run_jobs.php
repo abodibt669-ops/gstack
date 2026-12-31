@@ -32,6 +32,9 @@ require_once __DIR__ . '/../includes/schema.php';
 require_once __DIR__ . '/../includes/prices.php';
 require_once __DIR__ . '/../includes/groups.php';
 require_once __DIR__ . '/../includes/players.php';
+require_once __DIR__ . '/../includes/series.php';
+require_once __DIR__ . '/../includes/tournaments.php';
+require_once __DIR__ . '/../includes/refunds.php';
 
 if (!groups_ready($conn)) {
     fwrite(STDERR, "Group booking and the waiting list are off: run migrations/005_group_booking_and_waitlist.sql first.\n");

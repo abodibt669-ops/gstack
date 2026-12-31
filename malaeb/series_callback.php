@@ -23,7 +23,8 @@ if (PAYMENTS_MODE !== 'live') {
 } else {
     $paymentId = input($_GET, 'id');
 }
-$result = moyasar_verify_payment($paymentId, payment_amount_halalas($s['total_price']), (string)($s['invoice_ref'] ?? ''));
+$result = moyasar_verify_payment($paymentId, payment_amount_halalas($s['total_price']) - credit_amount($conn, 'series', $seriesId),
+                                 (string)($s['invoice_ref'] ?? ''));
 if (!$result['paid']) {
     $suspicious = in_array($result['reason'], ['wrong_invoice', 'unbound_payment', 'amount_mismatch'], true);
     audit($suspicious ? 'payment.rejected_suspicious' : 'payment.failed', ['series' => $seriesId, 'reason' => $result['reason']]);
@@ -36,7 +37,7 @@ try {
     $weeks = $conn->prepare("SELECT booking_id, court_id, booking_date, start_time, end_time FROM bookings WHERE series_id = ? AND status = 'pending' FOR UPDATE");
     $weeks->bind_param("i", $seriesId);
     $weeks->execute();
-    $taken = 0; $kept = 0;
+    $taken = 0; $kept = 0; $takenIds = []; $keptIds = [];
     foreach ($weeks->get_result()->fetch_all(MYSQLI_ASSOC) as $w) {
         $chk = $conn->prepare(
             "SELECT COUNT(*) AS n FROM bookings
@@ -51,6 +52,7 @@ try {
         $up->bind_param("ssi", $set, $result['id'], $w['booking_id']);
         $up->execute();
         $clash ? $taken++ : $kept++;
+        $clash ? $takenIds[] = (int)$w['booking_id'] : $keptIds[] = (int)$w['booking_id'];
     }
     $st = $kept > 0 ? 'confirmed' : 'cancelled';
     $u = $conn->prepare("UPDATE booking_series SET status = ?, payment_id = ? WHERE series_id = ?");
@@ -62,7 +64,19 @@ try {
     throw $e;
 }
 audit($taken ? 'series.paid_but_weeks_taken' : 'series.confirmed', ['series' => $seriesId, 'kept' => $kept, 'taken' => $taken, 'payment' => $result['id']]);
+// Weeks taken meanwhile: their part of the payment comes back in full. The
+// weeks kept may give someone who cancelled that time late their other half.
+$back = 0;
+foreach ($takenIds as $wid) {
+    foreach (booking_paid_parts($conn, $wid) as $p) {
+        $back += refund_no_place($conn, $p['user'], $p['payment'], $p['paid'], ['booking' => $wid]);
+    }
+}
+if ($kept) credit_use($conn, 'series', $seriesId);
+foreach ($keptIds as $wid) refund_rebooked($conn, $wid);
 $taken
-    ? flash('error', __(':taken of the weeks were taken while your payment was processing; the other :kept are booked. The payment is on record.', ['taken' => $taken, 'kept' => $kept]))
+    ? flash('error', $back
+        ? __(':taken of the weeks were taken while your payment was processing; the other :kept are booked. :amount SAR for the weeks taken is refunded.', ['taken' => $taken, 'kept' => $kept, 'amount' => halalas_label($back)])
+        : __(':taken of the weeks were taken while your payment was processing; the other :kept are booked. The payment is on record.', ['taken' => $taken, 'kept' => $kept]))
     : flash('success', __('Payment confirmed — your court is booked every week. See you on the pitch!'));
 redirect('my_bookings.php');

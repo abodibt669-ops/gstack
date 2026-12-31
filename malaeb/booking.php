@@ -251,6 +251,7 @@ if (!$court) {
                     . e($n === 1 ? __('Just this date') : __('Every week, for :count weeks', ['count' => $n])) . '</option>',
             array_merge([1], series_week_choices()))))])->html : ''),
         'waitlist' => raw($waitlist),
+        'policy'   => checkout_policy_html(0, null, 'booking'),
     ]);
 }
 

@@ -26,7 +26,8 @@ $desc = __('Tournament') . ' — ' . $t['name'] . ' — ' . $team['team_name'] .
 if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
     render_page('Checkout', view('pay.html', [
         'desc' => $desc, 'amount' => halalas_label((int)$t['fee_halalas']),
-        'action' => 'tournament_callback.php?team=' . $teamId, 'ref_name' => 'team', 'ref_id' => $teamId, 'csrf' => csrf_field(),
+        'action' => 'tournament_callback.php?team=' . $teamId, 'ref_name' => 'team', 'ref_id' => $teamId,
+        'policy' => checkout_policy_html(0, null, 'tournament'), 'csrf' => csrf_field(),
     ]));
     return;
 }
