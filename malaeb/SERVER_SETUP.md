@@ -32,6 +32,11 @@ registration fails with a fatal error, and without curl live payments fail.
   `migrations/005_group_booking_and_waitlist.sql`. It adds three tables and one empty column
   to the same `malaeb_db`. Safe to re-run. Until it has run, both features stay off (the site
   books for one, as before) and the log says so.
+- **Later features**, one migration each, run in order, each safe to re-run; until one has
+  run its feature is off and the log says which file to run: `006_court_prices.sql` (cheaper
+  hours), `007_weekly_bookings.sql` (fixed weekly booking), `008_player_cards.sql` (cards,
+  ratings, points), `009_player_requests.sql` («ناقصنا لاعب», needs 005 and 008),
+  `010_tournaments.sql` (tournaments).
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -56,6 +61,7 @@ Run it with the same `MALAEB_DB_*` environment variables as the site.
 | `WAGTI_SMS_MODE` | leave unset. No SMS provider is connected yet, so on production the phone code step is **off** (sign-up works as before) and the log says so. Locally it defaults to `simulate`. `off` turns it off anywhere. |
 | `WAGTI_AUDIT_LOG` | optional: a file **outside the web root**, writable by the web server, e.g. `/var/log/wagti/audit.log`. The activity log (logins, failed and blocked logins, sign-ups, phone codes, bookings, payments, every admin and owner change) goes there, one JSON line per event. Unset, it goes to the PHP error log. |
 | `WAGTI_GROUP_PAY_HOURS` / `WAGTI_GROUP_UNPAID` / `WAGTI_GROUP_ORGANIZER_MINUTES` | optional; defaults `24` / `organizer` / `120`. What happens when a group's friends don't pay in time: see the README. |
+| `WAGTI_POINTS_*`, `WAGTI_NEARBY_KM`, `WAGTI_RATING_*`, `WAGTI_WEEKLY_MAX_WEEKS`, `WAGTI_TOURNAMENT_MAX_TEAMS`, `WAGTI_INVITES_PER_REQUEST` | optional; the numbers not decided yet, with their defaults, are in the README ("Settings nobody has decided yet"). |
 | `MOYASAR_API_BASE` | **leave unset** (defaults to `https://api.moyasar.com/v1`). It exists only so tests can point at a stub gateway; set on a real server, your secret key would be sent to whatever it points at. |
 
 With Apache + mod_php (the XAMPP setup), set these with `SetEnv NAME value` in the virtual host.

@@ -25,6 +25,7 @@ php tests/otp_tests.php
 php tests/security_tests.php
 php tests/reset_tests.php
 php tests/group_tests.php
+php tests/feature_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
@@ -104,6 +105,81 @@ The pages notice freed times whenever they are opened. To have it happen on
 time when the site is quiet, schedule `php tools/run_jobs.php` every few
 minutes. Both features need `migrations/005_group_booking_and_waitlist.sql`
 on an existing database; until it has run the site books for one, as before.
+
+## Fixed weekly booking (الحجز الثابت)
+"Repeat: every week for 4, 8 or 12 weeks" on the booking page books the same
+time every week and pays for all the weeks in one checkout. A week that is
+already taken is named; tick "Skip the weeks that are taken" to book the rest.
+Afterwards each week is an ordinary booking: move or cancel one, or "Stop
+weekly" for every week to come. On the last week, "Continue weekly" books the
+next run. One payer only (a weekly booking can't also be split).
+
+## Cheaper quiet hours
+A court owner (or an admin) sets cheaper prices for chosen days and times on
+`owner/prices.php` ("Cheaper hours" on My courts). Each half-hour of a booking
+costs the rule's price when it falls inside one, the court's price otherwise;
+a rule can only lower the price. The booking page lists them and its estimate
+uses them.
+
+## Player cards, ratings and points
+Every player has a card (`player.php`, "My card" in the menu): their district,
+the sports they play with a position and level each, and whether teams may
+invite them. **What other players see on a card**, to confirm before launch:
+first name, district, sports with position and level, open to invites or not,
+matches played, points, and the average rating once 3 people have rated them
+(with how many). Never their surname, phone, email, or who gave which rating.
+
+After a match, its players (the booker, and everyone who paid a share of a
+group booking) rate each other 1-5 stars from My Bookings, for 7 days.
+
+Points belong to each player, not to a team: every match played earns points,
+whatever team it was with. Points can pay part of that player's own share of a
+group booking (asked at the checkout); never someone else's share, and never a
+whole booking. The court still gets its full price; the discount is recorded on
+the share with who pays for it. Points are spent only when the payment goes
+through.
+
+## «ناقصنا لاعب»: a team short of a player
+On a group booking that still has an open place, the organiser presses "Short
+of a player? Find one nearby", picks the position (keeper, defender, striker,
+...) and sees players who play it, take invites, live within the "nearby"
+distance of the court, and have no other game at that time; best rated first.
+They invite one (up to 5 at once); the player gets a text and a note on every
+page, opens the group link and pays their share. The first to pay takes the
+place. "Nearby" is district to district: `config/districts.php` holds
+approximate district centres, to be checked before launch.
+
+## Small tournaments
+An owner opens a tournament on one of their courts (`owner/tournaments.php`):
+name, date and time, players per team, number of teams, entry fee per team,
+and when registration closes. The court is held for it. Teams find it under
+Tournaments; a captain names the team and pays the whole fee in Wagti. The
+owner can cancel; every captain who paid is told by text.
+
+## Settings nobody has decided yet
+All in the environment, read by `config/features.php` (and `config/groups.php`):
+
+| Setting | Default | What it is |
+|---|---|---|
+| `WAGTI_POINTS_PER_MATCH` | `10` | points a player earns for each match played |
+| `WAGTI_POINT_VALUE_HALALAS` | `10` | what a point is worth: 10 halalas, so 100 points = 10 SAR |
+| `WAGTI_POINTS_MAX_PERCENT` | `50` | the most of a player's own share that points may pay |
+| `WAGTI_POINTS_PAID_BY` | `wagti` | who pays for a points discount: `wagti` or `owner` (recorded on the share) |
+| `WAGTI_NEARBY_KM` | `10` | how far "nearby" is, district centre to court district centre |
+| `WAGTI_INVITES_PER_REQUEST` | `5` | invites out at once for one missing player |
+| `WAGTI_RATING_DAYS` | `7` | days after a match when its players can rate each other |
+| `WAGTI_RATING_MIN_SHOWN` | `3` | ratings needed before a card shows the average |
+| `WAGTI_WEEKLY_MAX_WEEKS` | `12` | the longest weekly booking |
+| `WAGTI_TOURNAMENT_MAX_TEAMS` | `16` | the most teams in one tournament |
+
+**No refunds are written in** anywhere: when a weekly booking, a group or a
+tournament is cancelled, or a payment arrives after its place has gone, the
+payment stays on record and the activity log has a line for it.
+
+Each feature has its own migration (`migrations/006_court_prices.sql`,
+`007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
+`010_tournaments.sql`); until one has run, that feature is off and the rest of
+the site works as before. `tools/run_jobs.php` also awards match points.
 
 ## The opening
 The home page opens with a filmed camera move: a floodlit court at night stands
@@ -197,6 +273,13 @@ malaeb/
   tests/group_tests.php       # group booking: shares, deadlines, the return to the link
   group.php  group_pay.php  group_callback.php  includes/groups.php  config/groups.php   # group booking
   includes/waitlist.php  tools/run_jobs.php           # the waiting list, and the scheduled jobs
+  booking.php + includes/series.php  series_pay.php  series_callback.php   # fixed weekly booking
+  owner/prices.php  includes/prices.php                # cheaper quiet hours
+  player.php  rate.php  includes/players.php  config/districts.php        # cards, ratings, points
+  need_player.php  includes/requests.php               # «ناقصنا لاعب»
+  tournaments.php  tournament.php  tournament_pay.php  tournament_callback.php  owner/tournaments.php  includes/tournaments.php
+  config/features.php                                  # the settings of all of the above
+  tests/feature_tests.php                              # prices, weeks, points, nearby, tournaments
   forgot.php  reset_code.php  reset_password.php  includes/password_reset.php   # forgot password
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
