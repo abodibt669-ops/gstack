@@ -696,4 +696,7 @@ return [
     'Cancel (:pct% or all back)' => 'إلغاء (يُرد :pct% أو الكل)',
     'Cancel this group booking? It is less than :hours hours away, so once the time has passed everyone who paid gets all of their share back if someone else booked the time, or :pct% if not.' => 'إلغاء هذا الحجز الجماعي؟ بقي عليه أقل من :hours ساعة، فبعد مرور الموعد يسترد كل من دفع حصته كاملة إن حجز أحد غيركم الوقت، أو :pct% إن لم يحجزه أحد.',
     'It is less than :hours hours away. Once the time has passed you get :all SAR back if someone else booked it, or :sar SAR if not.' => 'بقي عليه أقل من :hours ساعة. بعد مرور الموعد يُرد لك :all ريال إن حجزه أحد غيرك، أو :sar ريال إن لم يحجزه أحد.',
+
+    // --- Extras before migration 012 ---
+    'Extras are not switched on yet on this server.' => 'الإضافات ما تفعّلت بعد على هذا الخادم.',
 ];

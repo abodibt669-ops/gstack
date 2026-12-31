@@ -7,8 +7,12 @@ requireOwner('../');
 
 $courtId = (int)($_GET['id'] ?? $_POST['court_id'] ?? 0);
 $court   = ownedCourt($conn, $courtId);
-if (!$court || !extras_ready($conn)) {
+if (!$court) {
     flash('error', __('Court not found.'));
+    redirect('dashboard.php');
+}
+if (!extras_ready($conn)) {
+    flash('error', __('Extras are not switched on yet on this server.'));
     redirect('dashboard.php');
 }
 $self  = 'extras.php?id=' . $courtId;
