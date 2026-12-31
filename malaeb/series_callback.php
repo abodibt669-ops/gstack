@@ -40,7 +40,7 @@ try {
     $taken = 0; $kept = 0; $takenIds = []; $keptIds = [];
     foreach ($weeks->get_result()->fetch_all(MYSQLI_ASSOC) as $w) {
         $clash = slot_clash($conn, (int)$w['court_id'], $w['booking_date'], $w['start_time'], $w['end_time'],
-                            ['lock' => true, 'except' => [(int)$w['booking_id']], 'except_series' => $seriesId]) !== '';
+                            ['lock' => true, 'except' => [(int)$w['booking_id']], 'except_series' => $seriesId, 'hours' => false]) !== '';
         $set = $clash ? 'cancelled' : 'confirmed';
         $up = $conn->prepare("UPDATE bookings SET status = ?, payment_id = ? WHERE booking_id = ?");
         $up->bind_param("ssi", $set, $result['id'], $w['booking_id']);

@@ -51,9 +51,10 @@ if ($groups) {
 $gone = '';
 if (!isPost() && $court && $fDate !== '' && validate_slot($fDate, $fStart, $fEnd) === '') {
     $s = normalize_time($fStart); $e = slot_end($s, $fEnd);
-    if (slot_clash($conn, $courtId, $fDate, $s, $e) !== '') {
+    $clash = slot_clash($conn, $courtId, $fDate, $s, $e);
+    if ($clash !== '') {
         $next = court_next_free($conn, $courtId, slot_at($fDate, $s), slot_minutes($e) - slot_minutes($s));
-        $gone = __('This time was taken a moment ago.') . ' ' . ($next
+        $gone = ($clash === 'hours' ? hours_message(court_week($conn, $courtId), $fDate) : __('This time was taken a moment ago.')) . ' ' . ($next
             ? __('The next free time on this court: :when.', ['when' => ltr_isolate($next->format('Y-m-d') . ' ' . time_range($next->format('H:i'), $next->modify('+' . (slot_minutes($e) - slot_minutes($s)) . ' minutes')->format('H:i')))])
             : __('Please choose another time.'));
         if ($next) {
@@ -77,6 +78,7 @@ if (isPost() && $court && $groups && input($_POST, 'action') === 'waitlist') {
             'exists' => flash('success', __("You're already on the waiting list for this time.")),
             'limit'  => flash('error', __('You can wait for up to :count times at once. Remove one in My Bookings first.', ['count' => WAITLIST_MAX_ACTIVE])),
             'free'   => flash('success', __('Good news: this time is free now. Book it below.')),
+            'hours'  => flash('error', hours_message(court_week($conn, $courtId), $date)),
             default  => flash('error', __('This time has already started.')),
         };
         if ($r === 'free') {
@@ -162,6 +164,10 @@ if (isPost() && $court) {
                 $conn->rollback();
                 $error = __('You already have :count unpaid bookings waiting. Pay for one in My Bookings, or wait :minutes minutes for them to lapse, before booking another.',
                             ['count' => $holds, 'minutes' => PENDING_HOLD_MINUTES]);
+            } elseif ($why === 'hours') {
+                // Outside the opening hours (every week of a weekly booking falls on the same day).
+                $conn->rollback();
+                $error = hours_message(court_week($conn, $courtId), $date);
             } elseif ($taken && $weeks > 1) {
                 $conn->rollback();
                 $error = count($free) < 2
@@ -261,8 +267,11 @@ if (!$court) {
     ])->html : '';
 
     $rules = court_price_rules($conn, (int)$court['court_id']);
+    $week  = court_week($conn, (int)$court['court_id']);
     $content = view('booking.html', [
         'price_rules' => raw(price_rules_html($rules)),
+        'hours'       => raw(hours_today_html($week) . hours_week_html($week)),
+        'hours_json'  => hours_json($week),
         'rules_json'  => json_encode(array_map(fn($r) => ['d' => $r['days'], 's' => substr($r['start_time'], 0, 5),
                                                           'e' => substr($r['end_time'], 0, 5), 'p' => (float)$r['price_per_hour']], $rules)),
         'sport'    => __($court['sport_type']),

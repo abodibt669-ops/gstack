@@ -17,12 +17,15 @@
 
 defined('MALAEB') or exit('Direct access is not allowed.');
 
-// Join the list for one time. Returns added, exists, limit, past or free.
+// Join the list for one time. Returns added, exists, limit, past, hours or free.
 function waitlist_join(mysqli $conn, int $userId, int $courtId, string $date, string $start, string $end): string {
     if (slot_at($date, $start) <= new DateTimeImmutable()) return 'past';
     // Taken by a booking or closed by the owner: worth waiting for (an owner
-    // can open a closed time again). Free: book it now.
-    if (slot_clash($conn, $courtId, $date, $start, $end) === '') return 'free';
+    // can open a closed time again). Free: book it now. Outside the opening
+    // hours: nothing to wait for.
+    $clash = slot_clash($conn, $courtId, $date, $start, $end);
+    if ($clash === '') return 'free';
+    if ($clash === 'hours') return 'hours';
 
     $mine = $conn->prepare(
         "SELECT COUNT(*) AS n FROM waitlist
@@ -109,6 +112,8 @@ function waitlist_sweep(mysqli $conn, ?int $courtId = null, ?string $date = null
     $free->execute();
     $told = 0;
     foreach ($free->get_result()->fetch_all(MYSQLI_ASSOC) as $w) {
+        // A time the owner's opening hours no longer cover is not free to book.
+        if (!hours_allow(court_week($conn, (int)$w['court_id']), $w['booking_date'], $w['start_time'], $w['end_time'])) continue;
         $mark = $conn->prepare("UPDATE waitlist SET status = 'notified', notified_at = NOW() WHERE wait_id = ? AND status = 'waiting'");
         $mark->bind_param("i", $w['wait_id']);
         $mark->execute();

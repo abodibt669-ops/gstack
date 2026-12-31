@@ -377,9 +377,11 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
 }
 
 // Is the group's slot taken by any other booking, or closed by the owner, right now?
+// (Not the opening hours: the group booking was made inside them, and stays
+// valid if the owner changes them later.)
 function group_slot_clash(mysqli $conn, array $g): bool {
     return slot_clash($conn, (int)$g['court_id'], $g['booking_date'], $g['start_time'], $g['end_time'],
-                      ['lock' => true, 'except' => [(int)$g['booking_id']]]) !== '';
+                      ['lock' => true, 'except' => [(int)$g['booking_id']], 'hours' => false]) !== '';
 }
 
 // Group bookings whose time ran out: cancelled, the unfinished shares with

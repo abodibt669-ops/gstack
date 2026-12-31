@@ -94,7 +94,7 @@ try {
     // The same test as booking.php (includes/slots.php): another booking, or
     // an hour the owner closed after this hold ran out.
     $clash = slot_clash($conn, (int)$b['court_id'], $b['booking_date'], $b['start_time'], $b['end_time'],
-                        ['lock' => true, 'except' => [$bookingId]]) !== '';
+                        ['lock' => true, 'except' => [$bookingId], 'hours' => false]) !== '';   // made before any change to the hours: still valid
 
     if ($clash) {
         // The slot was taken while payment was processing. Release this booking

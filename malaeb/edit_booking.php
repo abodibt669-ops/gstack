@@ -82,10 +82,17 @@ if (isPost() && $booking) {
             // Same test as booking.php (includes/slots.php): a slot someone is
             // paying for right now (a fresh pending hold) is taken too, and so
             // is an hour the owner closed.
-            $clash = slot_clash($conn, (int)$booking['court_id'], $date, $start, $end, ['lock' => true, 'except' => [$bid]]);
+            // The opening hours too, unless the time stays as it is: a booking
+            // made before the owner changed the hours stays valid.
+            $same = $date === $booking['booking_date'] && $start === $booking['start_time'] && $end === $booking['end_time'];
+            $clash = slot_clash($conn, (int)$booking['court_id'], $date, $start, $end, ['lock' => true, 'except' => [$bid], 'hours' => !$same]);
             if ($clash !== '') {
                 $conn->rollback();
-                $error = $clash === 'closed' ? slot_clash_message('closed') : __("This time slot is already booked.");
+                $error = match ($clash) {
+                    'closed' => slot_clash_message('closed'),
+                    'hours'  => hours_message(court_week($conn, (int)$booking['court_id']), $date),
+                    default  => __("This time slot is already booked."),
+                };
             } else {
                 // total_price is what was paid, and stays what was paid: the
                 // length is unchanged, and a later change to the court's hourly
@@ -130,6 +137,8 @@ if (!$booking) {
         'end'        => $formEnd,
         'max_date'   => (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'),
         'alerts'     => $error ? alert_error($error) : '',
+        'hours'      => raw(hours_week_html(court_week($conn, (int)$booking['court_id']))),
+        'hours_json' => hours_json(court_week($conn, (int)$booking['court_id'])),
         'move_note'  => raw($refunds ? '<p class="form-hint move-note">' . e(__('This is the free move (one per booking, up to :hours hours before). After it the booking can be cancelled but not moved again.',
                                                                               ['hours' => MOVE_UNTIL_HOURS])) . '</p>' : ''),
         'csrf'       => csrf_field(),

@@ -16,6 +16,14 @@
 //  every way to book (alone, a group, weekly, a tournament night, a move,
 //  a late payment, the waiting list) refuses it. An hour that is already
 //  booked, or held while someone pays, can't be closed.
+//
+//  Opening hours. An owner sets when each court opens and closes on each day
+//  of the week (owner/hours.php), a day off included, and hours that run past
+//  midnight (4 PM to 3 AM: 16:00 to 27:00, the hours after midnight belong to
+//  the day it opened). slot_clash() refuses a time outside them ('hours'), and
+//  the nearest free time counts the closed hours as taken. A court with no
+//  set hours can be booked at any time. Bookings made before the hours
+//  changed stay valid: the payment callbacks don't test the hours.
 // ============================================================
 
 defined('MALAEB') or exit('Direct access is not allowed.');
@@ -103,7 +111,11 @@ function slot_closed_sql(mysqli $conn, string $alias): string {
 //   busy          which bookings count; slot_busy() (confirmed, or held while
 //                 someone pays) unless the caller says otherwise
 //   closures      false to leave closed hours out (only for refund matching)
+//   hours         false to leave the opening hours out (a booking already
+//                 made, finishing its payment, stays valid)
+// 'hours' when the time is outside the court's opening hours.
 function slot_clash(mysqli $conn, int $courtId, string $date, string $start, string $end, array $o = []): string {
+    if (($o['hours'] ?? true) && !hours_allow(court_week($conn, $courtId), $date, $start, $end)) return 'hours';
     $lock = !empty($o['lock']);
     $binds = slot_overlap_binds($date, $start, $end);
     $sql = "SELECT COUNT(*) AS n FROM bookings WHERE court_id = ? AND " . slot_overlap_sql()
@@ -130,9 +142,11 @@ function slot_closed(mysqli $conn, int $courtId, string $date, string $start, st
 
 // The message for a clash, the same everywhere.
 function slot_clash_message(string $clash): string {
-    return $clash === 'closed'
-        ? __('The court is closed at this time. Please choose another time.')
-        : __('This time slot is already booked. Please choose another time.');
+    return match ($clash) {
+        'closed' => __('The court is closed at this time. Please choose another time.'),
+        'hours'  => __('This time is outside the court\'s opening hours. Please choose another time.'),
+        default  => __('This time slot is already booked. Please choose another time.'),
+    };
 }
 
 // ---- closing an hour (the owner) ----
@@ -245,6 +259,10 @@ function courts_taken(mysqli $conn, array $courtIds, DateTimeImmutable $since): 
         $c->execute();
         foreach ($c->get_result() as $r) $taken[(int)$r['court_id']][] = [$moment($r['d'], $r['a']), $moment($r['d'], $r['z'])];
     }
+    // and the hours the court is not open
+    foreach (courts_weeks($conn, $ids) as $id => $week) {
+        foreach (hours_closed_spans($week, $since, NEXT_SLOT_DAYS + 1) as $span) $taken[$id][] = $span;
+    }
     return $taken;
 }
 
@@ -259,7 +277,8 @@ function court_next_free(mysqli $conn, int $courtId, DateTimeImmutable $from, in
 }
 
 // The nearest free hour of each sport, by the booking page's own rules: a
-// court that is listed and open (not under maintenance), not booked, not held
+// court that is listed and open (not under maintenance), inside its opening
+// hours, not booked, not held
 // while someone pays, not closed by its owner, and not started yet. Never
 // cached: it is asked on every load. ['Football' => ['start' => ISO time,
 // 'court' => name, 'courtEn' => name, 'url' => booking link] or null, ...].
@@ -314,4 +333,216 @@ function next_slot_words(?array $s, string $sport, ?DateTimeImmutable $now = nul
     return ['label' => __('Next free time') . (current_lang() === 'ar' ? '، ' : ', ') . __($sport),
             'time' => $word . ' ' . $time, 'court' => $s['court'], 'go' => __('Book'),
             'href' => $s['url'], 'class' => ''];
+}
+
+// ---- opening hours ----
+
+function hours_ready(mysqli $conn): bool {
+    return schema_ready($conn, '020_court_hours.sql', ['court_hours']);
+}
+
+// Courts' weeks: [court_id => [weekday 0-6 (Sunday first) => [opens, closes]
+// in minutes from that day's midnight (closes past 1440 after midnight), or
+// null on a day off]]. A court with no set hours is left out: it can be
+// booked at any time. Read once per request; hours_forget() after a change.
+function courts_weeks(mysqli $conn, array $courtIds): array {
+    static $seen = [];
+    if ($courtIds === [-1]) { $seen = []; return []; }
+    $ids = array_values(array_unique(array_map('intval', $courtIds)));
+    $need = array_values(array_diff($ids, array_keys($seen)));
+    if ($need && hours_ready($conn)) {
+        foreach ($need as $id) $seen[$id] = [];
+        $in = implode(',', $need);                 // integers only
+        $rows = $conn->query("SELECT court_id, weekday, is_closed, opens_at, closes_at FROM court_hours WHERE court_id IN ($in)");
+        foreach ($rows as $r) {
+            $id = (int)$r['court_id'];
+            if (!$seen[$id]) $seen[$id] = array_fill(0, 7, null);
+            $seen[$id][(int)$r['weekday']] = (int)$r['is_closed'] ? null : [slot_minutes($r['opens_at']), slot_minutes($r['closes_at'])];
+        }
+    }
+    $out = [];
+    foreach ($ids as $id) if (!empty($seen[$id])) $out[$id] = $seen[$id];
+    return $out;
+}
+
+function court_week(mysqli $conn, int $courtId): array {
+    return courts_weeks($conn, [$courtId])[$courtId] ?? [];
+}
+
+function hours_forget(mysqli $conn): void {
+    courts_weeks($conn, [-1]);
+}
+
+// Pure: [from, to) spans sorted and joined where they touch or overlap.
+function spans_join(array $spans): array {
+    usort($spans, fn($a, $b) => $a[0] <=> $b[0]);
+    $out = [];
+    foreach ($spans as [$a, $b]) {
+        $n = count($out);
+        if ($n && $a <= $out[$n - 1][1]) $out[$n - 1][1] = max($out[$n - 1][1], $b);
+        else $out[] = [$a, $b];
+    }
+    return $out;
+}
+
+function weekday_of(string $date): int {
+    return (int)(new DateTimeImmutable($date))->format('w');
+}
+
+// Pure: the open spans around $date in minutes from its midnight: the night
+// before's hours after midnight, the day's own and the next day's, joined.
+function hours_spans(array $week, string $date): array {
+    $w = weekday_of($date);
+    $spans = [];
+    foreach ([-1, 0, 1] as $k) {
+        $h = $week[($w + $k + 7) % 7] ?? null;
+        if ($h) $spans[] = [$h[0] + 1440 * $k, $h[1] + 1440 * $k];
+    }
+    return spans_join($spans);
+}
+
+// Pure: is start..end on $date inside the opening hours? Always, with none set.
+function hours_allow(array $week, string $date, string $start, string $end): bool {
+    if (!$week) return true;
+    $a = slot_minutes($start); $z = slot_minutes($end);
+    if ($z <= $a) $z += 1440;
+    foreach (hours_spans($week, $date) as [$s, $e]) {
+        if ($a >= $s && $z <= $e) return true;
+    }
+    return false;
+}
+
+// Pure: the times the court is not open, as [from, to) Unix seconds, from the
+// day before $since to $days days after it. None when no hours are set.
+function hours_closed_spans(array $week, DateTimeImmutable $since, int $days): array {
+    if (!$week) return [];
+    $day0 = $since->setTime(0, 0)->modify('-1 day');
+    $open = [];
+    for ($i = -1; $i <= $days + 1; $i++) {
+        $d = $day0->modify(($i >= 0 ? '+' : '') . $i . ' days');
+        $h = $week[(int)$d->format('w')] ?? null;
+        if ($h) $open[] = [$d->modify('+' . $h[0] . ' minutes')->getTimestamp(), $d->modify('+' . $h[1] . ' minutes')->getTimestamp()];
+    }
+    $t = $day0->getTimestamp(); $end = $day0->modify('+' . ($days + 2) . ' days')->getTimestamp();
+    $closed = [];
+    foreach (spans_join($open) as [$a, $b]) {
+        if ($b <= $t) continue;
+        if ($a > $t) $closed[] = [$t, min($a, $end)];
+        $t = max($t, $b);
+        if ($t >= $end) break;
+    }
+    if ($t < $end) $closed[] = [$t, $end];
+    return $closed;
+}
+
+function weekday_names(): array {
+    return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+}
+
+// One day's hours as people read them: "16:00 - 03:00", "Open 24 hours" or "Closed".
+function hours_words(?array $h): string {
+    if (!$h) return __('Closed');
+    if ($h[1] - $h[0] >= 1440) return __('Open 24 hours');
+    return time_range(slot_time($h[0]), slot_time($h[1]));
+}
+
+// Why a time on $date is refused, with that day's hours.
+function hours_message(array $week, string $date): string {
+    $w = weekday_of($date); $h = $week[$w] ?? null;
+    $day = __(weekday_names()[$w]);
+    return $h
+        ? __('On :day this court is open :hours. Please choose a time inside those hours.', ['day' => $day, 'hours' => hours_words($h)])
+        : __('This court is closed on :day. Please choose another day.', ['day' => $day]);
+}
+
+// Save a court's week. $days: weekday => ['closed' => bool, 'opens' => 'HH:MM',
+// 'closes' => 'HH:MM']. '' or why not. Bookings already made are kept.
+function hours_save(mysqli $conn, int $courtId, array $days): string {
+    $rows = [];
+    for ($w = 0; $w < 7; $w++) {
+        $d = $days[$w] ?? null;
+        if (!$d) return __('Fill in every day.');
+        if (!empty($d['closed'])) { $rows[$w] = [1, '00:00:00', '24:00:00']; continue; }
+        $o = (string)($d['opens'] ?? ''); $c = (string)($d['closes'] ?? '');
+        $day = __(weekday_names()[$w]);
+        if (!valid_time($o) || !valid_time($c)) return __('Give :day an opening and a closing time, or tick "Day off".', ['day' => $day]);
+        if (slot_minutes($o) % SLOT_STEP_MINUTES || slot_minutes($c) % SLOT_STEP_MINUTES)
+            return __('Use times on the hour or half hour (:day).', ['day' => $day]);
+        $o = normalize_time($o);
+        // a closing time that is not after the opening is after midnight; the same time is 24 hours
+        $cm = slot_minutes($c) > slot_minutes($o) ? slot_minutes($c) : slot_minutes($c) + 1440;
+        $rows[$w] = [0, $o, slot_time($cm)];
+    }
+    $conn->begin_transaction();
+    try {
+        $q = $conn->prepare("INSERT INTO court_hours (court_id, weekday, is_closed, opens_at, closes_at) VALUES (?, ?, ?, ?, ?)
+                             ON DUPLICATE KEY UPDATE is_closed = VALUES(is_closed), opens_at = VALUES(opens_at), closes_at = VALUES(closes_at)");
+        foreach ($rows as $w => [$closed, $o, $c]) {
+            $q->bind_param("iiiss", $courtId, $w, $closed, $o, $c);
+            $q->execute();
+        }
+        $conn->commit();
+    } catch (Throwable $e) {
+        $conn->rollback();
+        throw $e;
+    }
+    hours_forget($conn);
+    audit('court.hours_set', ['court' => $courtId]);
+    return '';
+}
+
+// Remove a court's hours: it can be booked at any time again.
+function hours_clear(mysqli $conn, int $courtId): void {
+    $q = $conn->prepare("DELETE FROM court_hours WHERE court_id = ?");
+    $q->bind_param("i", $courtId);
+    $q->execute();
+    hours_forget($conn);
+    audit('court.hours_cleared', ['court' => $courtId]);
+}
+
+// Upcoming bookings on a court (confirmed, or held while someone pays) that
+// fall outside its opening hours. They stay valid; the owner is told.
+function hours_outside_bookings(mysqli $conn, int $courtId): array {
+    $week = court_week($conn, $courtId);
+    if (!$week) return [];
+    $q = $conn->prepare("SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.status, u.full_name AS customer
+                         FROM bookings b JOIN users u ON u.user_id = b.user_id
+                         WHERE b.court_id = ? AND b.booking_date >= ? AND " . slot_busy('b') . "
+                         ORDER BY b.booking_date, b.start_time");
+    $day = (new DateTimeImmutable('yesterday'))->format('Y-m-d');
+    $q->bind_param("is", $courtId, $day);
+    $q->execute();
+    $now = new DateTimeImmutable();
+    return array_values(array_filter($q->get_result()->fetch_all(MYSQLI_ASSOC), fn($b) =>
+        slot_at($b['booking_date'], $b['end_time']) > $now && !hours_allow($week, $b['booking_date'], $b['start_time'], $b['end_time'])));
+}
+
+
+// Today's hours in a line, for a court card: "Open today 16:00 - 03:00",
+// "Closed today" or "Open 24 hours today". '' with no set hours.
+function hours_today_html(array $week, ?string $date = null): string {
+    if (!$week) return '';
+    $h = $week[weekday_of($date ?? date('Y-m-d'))] ?? null;
+    $text = !$h ? __('Closed today')
+          : ($h[1] - $h[0] >= 1440 ? __('Open 24 hours today') : __('Open today :hours', ['hours' => hours_words($h)]));
+    return '<p class="court-hours-line' . ($h ? '' : ' is-closed') . '">' . e($text) . '</p>';
+}
+
+// The week's hours for the booking page, today first in bold. '' with none.
+function hours_week_html(array $week, ?string $date = null): string {
+    if (!$week) return '';
+    $today = weekday_of($date ?? date('Y-m-d'));
+    $items = '';
+    foreach (weekday_names() as $w => $name) {
+        $items .= '<li' . ($w === $today ? ' class="is-today"' : '') . '><span>' . e(__($name)) . ($w === $today ? ' · ' . e(__('Today')) : '')
+                . '</span> <span class="nw">' . e(hours_words($week[$w])) . '</span></li>';
+    }
+    return '<div class="court-hours"><p class="court-hours-title">' . e(__('Opening hours')) . '</p><ul>' . $items . '</ul>'
+         . '<p class="court-hours-note">' . e(__('Times after midnight belong to the evening before.')) . '</p></div>';
+}
+
+// The week for the booking form's script: 7 entries of [opens, closes] in
+// minutes, or null on a day off; [] when no hours are set.
+function hours_json(array $week): string {
+    return json_encode($week ? array_values($week) : []);
 }

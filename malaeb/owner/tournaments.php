@@ -66,9 +66,11 @@ if (isPost()) {
             $clash = slot_clash($conn, (int)$court['court_id'], $f['date'], $start, $end, ['lock' => true]);
             if ($clash !== '') {
                 $conn->rollback();
-                $error = $clash === 'closed'
-                    ? __('The court is closed at that time. Pick another time for the tournament.')
-                    : __('The court is already booked at that time. Pick another time for the tournament.');
+                $error = match ($clash) {
+                    'closed' => __('The court is closed at that time. Pick another time for the tournament.'),
+                    'hours'  => hours_message(court_week($conn, (int)$court['court_id']), $f['date']),
+                    default  => __('The court is already booked at that time. Pick another time for the tournament.'),
+                };
             } else {
                 // The court is held for the tournament: a 0 SAR booking in the owner's name.
                 $b = $conn->prepare("INSERT INTO bookings (user_id, court_id, booking_date, start_time, end_time, total_price, status, payment_id)

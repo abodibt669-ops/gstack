@@ -148,9 +148,7 @@ function month_label(string $ym): string {
     return preg_match('/^(\d{4})-(\d{2})$/', $ym, $m) ? __($names[(int)$m[2] - 1]) . ' ' . $m[1] : $ym;
 }
 
-function weekday_names(): array {
-    return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-}
+// weekday_names() is in includes/slots.php.
 
 // ---- opening a monthly tournament --------------------------------------------
 
@@ -189,9 +187,11 @@ function league_create(mysqli $conn, array $court, int $owner, array $f): array 
             $clash = slot_clash($conn, (int)$court['court_id'], $d, $start, $end, ['lock' => true]);
             if ($clash !== '') {
                 $conn->rollback();
-                return [0, $clash === 'closed'
-                    ? __('The court is closed on :date at that time. Choose other nights or another time.', ['date' => $d])
-                    : __('The court is already booked on :date at that time. Choose other nights or another time.', ['date' => $d])];
+                return [0, match ($clash) {
+                    'closed' => __('The court is closed on :date at that time. Choose other nights or another time.', ['date' => $d]),
+                    'hours'  => __('That time is outside the court\'s opening hours on :date.', ['date' => $d]) . ' ' . hours_message(court_week($conn, (int)$court['court_id']), $d),
+                    default  => __('The court is already booked on :date at that time. Choose other nights or another time.', ['date' => $d]),
+                }];
             }
         }
         $b = $conn->prepare("INSERT INTO bookings (user_id, court_id, booking_date, start_time, end_time, total_price, status, payment_id) VALUES (?, ?, ?, ?, ?, 0, 'confirmed', 'tournament')");

@@ -652,5 +652,22 @@ CREATE TABLE IF NOT EXISTS court_closures (
     CONSTRAINT chk_closure_times CHECK (end_time > start_time AND end_time <= '32:00:00')
 );
 
+-- When a court is open, one row per day of the week (0 = Sunday ... 6 =
+-- Saturday) (migrations/020_court_hours.sql). No rows: no set hours, the court
+-- can be booked at any time. A day off is is_closed = 1. closes_at is past
+-- 24:00 when the court stays open after midnight (16:00:00 to 27:00:00).
+CREATE TABLE IF NOT EXISTS court_hours (
+    court_id   INT NOT NULL,
+    weekday    TINYINT NOT NULL,
+    is_closed  TINYINT(1) NOT NULL DEFAULT 0,
+    opens_at   TIME NOT NULL DEFAULT '00:00:00',
+    closes_at  TIME NOT NULL DEFAULT '24:00:00',
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (court_id, weekday),
+    CONSTRAINT fk_hours_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
+    CONSTRAINT chk_hours_day CHECK (weekday BETWEEN 0 AND 6),
+    CONSTRAINT chk_hours_times CHECK (is_closed = 1 OR (closes_at > opens_at AND closes_at <= ADDTIME(opens_at, '24:00:00')))
+);
+
 -- A monthly tournament's entry is one of the player's Wagti teams (teams is made above).
 ALTER TABLE tournament_teams ADD CONSTRAINT fk_tteam_squad FOREIGN KEY (squad_id) REFERENCES teams(team_id) ON DELETE SET NULL;
