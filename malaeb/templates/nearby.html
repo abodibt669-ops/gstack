@@ -1,0 +1,12 @@
+<section class="section container">
+  <h1 class="section-title section-title-sm">{{t:Players near you}}</h1>
+  <form class="match-filter" method="GET" action="nearby.php">
+    <label for="sport" class="visually-hidden">{{t:Sport}}</label>
+    <select id="sport" name="sport">{{sports}}</select>
+    <button class="btn btn-dark btn-sm" type="submit">{{t:Show}}</button>
+  </form>
+  <p class="muted">{{rule}}</p>
+  <ul class="people-list">{{rows}}</ul>
+  <p class="form-hint form-hint-start">{{games}}</p>
+  <p class="form-hint form-hint-start">{{t:To become friends, play together first: then add each other from Friends.}}</p>
+</section>

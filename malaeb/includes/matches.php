@@ -90,6 +90,8 @@ function open_matches(mysqli $conn, ?string $sport = null): array {
     foreach (array_column($s->get_result()->fetch_all(MYSQLI_ASSOC), 'group_id') as $gid) {
         $g = group_find($conn, 'group', (int)$gid);
         if (!$g) continue;
+        if (isset($_SESSION['user_id']) && function_exists('social_ready') && social_ready($conn)
+            && blocked_between($conn, (int)$g['organizer_id'], (int)$_SESSION['user_id'])) continue;     // hidden from each other
         $n = group_counts($conn, (int)$gid);
         $g['open_places'] = max(0, (int)$g['players'] - $n['paid'] - $n['paying']);
         if ($g['open_places'] > 0) $out[] = $g;
@@ -100,6 +102,7 @@ function open_matches(mysqli $conn, ?string $sport = null): array {
 // Why this player may not join this open match, or '' if they may.
 function open_match_refusal(mysqli $conn, array $g, int $userId): string {
     if ((int)$g['organizer_id'] === $userId) return __('This is your match.');
+    if (function_exists('social_ready') && social_ready($conn) && blocked_between($conn, (int)$g['organizer_id'], $userId)) return __('This match is not open to you.');
     $mine = group_user_share($conn, (int)$g['group_id'], $userId);
     if ($mine && $mine['status'] === 'paid') return __('You are in this match.');
     $lvl = player_level($conn, $userId, $g['sport_type']);
@@ -129,7 +132,9 @@ function district_ranking(mysqli $conn, string $district, string $sport, int $li
     $s->bind_param("sss", $sport, $district, $sport);
     $s->execute();
     $rows = [];
+    $hidden = isset($_SESSION['user_id']) && function_exists('social_ready') && social_ready($conn) ? blocked_ids($conn, (int)$_SESSION['user_id']) : [];
     foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        if (in_array((int)$r['user_id'], $hidden, true)) continue;
         $sk = player_skills($conn, (int)$r['user_id'], $sport);
         $o  = card_overall($sk['values'], $sk['raters']);
         if ($o === null) continue;

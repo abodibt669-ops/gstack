@@ -1,0 +1,9 @@
+<form class="inline-form invite-game" method="POST" action="friends.php">
+  <input type="hidden" name="back" value="{{back}}">
+  {{csrf}}
+  <input type="hidden" name="action" value="invite">
+  <input type="hidden" name="user_id" value="{{user_id}}">
+  <label class="visually-hidden" for="g{{user_id}}">{{t:Game}}</label>
+  <select id="g{{user_id}}" name="group_id" class="select-sm">{{options}}</select>
+  <button class="btn btn-primary btn-sm" type="submit">{{t:Invite to play}}</button>
+</form>

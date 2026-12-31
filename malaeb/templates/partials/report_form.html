@@ -1,0 +1,13 @@
+<details class="report-box">
+  <summary>{{t:Report this player}}</summary>
+  <form method="POST" action="block.php">
+    {{csrf}}
+    <input type="hidden" name="action" value="report">
+    <input type="hidden" name="user_id" value="{{user_id}}">
+    <label for="reason">{{t:What happened?}}</label>
+    <select id="reason" name="reason">{{reasons}}</select>
+    <label for="note">{{t:A few words (optional)}}</label>
+    <input type="text" id="note" name="note" maxlength="300">
+    <div class="form-actions"><button class="btn btn-dark btn-sm" type="submit">{{t:Send the report}}</button></div>
+  </form>
+</details>

@@ -55,6 +55,7 @@ function request_candidates(mysqli $conn, array $g, string $position): array {
     $courtDistrict = district_of($g['location']);
     $out = [];
     foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $p) {
+        if (function_exists('social_ready') && social_ready($conn) && blocked_between($conn, (int)$g['organizer_id'], (int)$p['user_id'])) continue;
         $km = district_km($courtDistrict, $p['district']);
         if ($courtDistrict !== null && ($km === null || $km > NEARBY_KM)) continue;
         $p['km'] = $km;
