@@ -28,3 +28,16 @@ function sms_send(string $phone, string $text, string $code): bool {
     error_log('Wagti SMS (simulated, not sent) to ' . otp_mask_phone($phone) . ': ' . $text);
     return true;
 }
+
+// A notice (not a code): a waiting-list alert, a group booking's news. The
+// simulated sender sends nothing and logs it; with no sender (production
+// today, or WAGTI_SMS_MODE=off) it returns false and the customer still sees
+// the same news on the site, which is where every notice is also shown.
+function sms_notify(string $phone, string $text): bool {
+    if ($phone === '' || SMS_MODE !== 'simulate' || !PHONE_VERIFY_ENABLED) {
+        return false;
+    }
+    $GLOBALS['wagti_sms_outbox'][] = ['to' => $phone, 'text' => $text];   // read by the tests
+    error_log('Wagti SMS (simulated, not sent) to ' . otp_mask_phone($phone) . ': ' . str_replace("\n", ' / ', $text));
+    return true;
+}

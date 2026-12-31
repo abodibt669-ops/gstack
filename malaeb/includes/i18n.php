@@ -25,6 +25,10 @@ const DEFAULT_LANG    = 'ar';
 const LANG_COOKIE     = 'wagti_lang';
 
 function current_lang(): string {
+    // in_both_langs() asks for each language in turn.
+    if (isset($GLOBALS['wagti_lang_override'])) {
+        return $GLOBALS['wagti_lang_override'];
+    }
     static $lang = null;
     if ($lang !== null) {
         return $lang;
@@ -111,6 +115,22 @@ function __(string $text, array $vars = []): string {
 
 // Link to the same page in the other language. Query-only and relative, so it
 // keeps the current path and every existing parameter (court_id, filters...).
+// A text message goes to someone whose language the site does not know (it
+// only knows the language of whoever is on the page now), so it says the same
+// thing twice: Arabic first, then English. $say builds the text with __().
+function in_both_langs(callable $say): string {
+    $out = [];
+    foreach (['ar', 'en'] as $l) {
+        $GLOBALS['wagti_lang_override'] = $l;
+        try {
+            $out[] = $say();
+        } finally {
+            unset($GLOBALS['wagti_lang_override']);
+        }
+    }
+    return implode("\n", $out);
+}
+
 function lang_switch_url(): string {
     $other = current_lang() === 'ar' ? 'en' : 'ar';
     return '?' . http_build_query(array_merge($_GET, ['lang' => $other]));
