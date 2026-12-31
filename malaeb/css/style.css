@@ -391,9 +391,6 @@ html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
 @media(max-width:560px){.group-facts{grid-template-columns:1fr 1fr}.group-share-row{flex-direction:column}.group-share-row .btn{width:100%}.btn-whatsapp{justify-self:stretch;text-align:center}}
 
 /* ---------- TIME-BASED PRICES (owner/prices.php, booking.php) ---------- */
-.back-link{display:inline-block;margin-bottom:12px;font-weight:700;color:var(--pitch)}
-.back-link::before{content:"← "}
-html[dir="rtl"] .back-link::before{content:"→ "}
 .price-rules{margin:12px 0 4px;padding:10px 12px;border-radius:12px;background:#eafbef;color:#12673a}
 .price-rules-title{font-weight:800;margin-bottom:4px}
 .price-rules ul{list-style:none;display:grid;gap:4px}
@@ -732,3 +729,12 @@ html[lang="ar"] .pc-ovr-new,html[lang="ar"] .pc-pos{font-size:20px}
 @media(max-width:1023px){
   .table-wrap.league-table tr td:last-child:not(.cell-actions){border-bottom:1px solid var(--line);padding:8px 4px}
 }
+/* The back button: the same place on every inner page, easy to tap, the
+   arrow pointing back in the page's direction (right in Arabic). */
+.page-back-wrap{padding-top:14px}
+.page-back{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px 8px 12px;border:1.5px solid var(--line);border-radius:999px;background:#fff;color:var(--pitch);font-weight:800;font-size:15px;text-decoration:none}
+.page-back::before{content:"←";font-size:18px;line-height:1}
+html[dir="rtl"] .page-back{padding:8px 12px 8px 16px}
+html[dir="rtl"] .page-back::before{content:"→"}
+.page-back:hover,.page-back:focus-visible{border-color:var(--pitch)}
+.page-back-wrap + .section{padding-top:18px}

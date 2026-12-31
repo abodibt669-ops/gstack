@@ -75,6 +75,48 @@ function view(string $file, array $data = []): Html {
 
 // Put page content inside the shared layout (nav + footer) and print it.
 // $base is '' for main pages and '../' for pages inside /admin.
+// The page "above" each page: where its back button goes when this tab has no
+// earlier Wagti page (the page was opened from a link, or in a new tab).
+// Paths from the site root. The home page has no back button.
+const PAGE_PARENTS = [
+    'courts.php' => 'index.php', 'booking.php' => 'courts.php', 'my_bookings.php' => 'index.php',
+    'edit_booking.php' => 'my_bookings.php', 'pay.php' => 'my_bookings.php', 'group.php' => 'my_bookings.php',
+    'group_pay.php' => 'my_bookings.php', 'series_pay.php' => 'my_bookings.php', 'need_player.php' => 'my_bookings.php',
+    'rate.php' => 'my_bookings.php', 'player.php' => 'index.php', 'open_matches.php' => 'player.php',
+    'ranking.php' => 'player.php', 'friends.php' => 'player.php', 'nearby.php' => 'friends.php',
+    'teams.php' => 'player.php', 'team.php' => 'teams.php', 'tournaments.php' => 'index.php',
+    'tournament.php' => 'tournaments.php', 'tournament_pay.php' => 'tournaments.php',
+    'login.php' => 'index.php', 'register.php' => 'index.php', 'verify.php' => 'login.php', 'forgot.php' => 'login.php',
+    'reset_code.php' => 'forgot.php', 'reset_password.php' => 'login.php',
+    'owner/dashboard.php' => 'index.php', 'admin/dashboard.php' => 'index.php',
+];
+// Pages the back button never returns to: checkouts and one-time codes.
+const PAGE_NO_RETURN = ['pay.php', 'group_pay.php', 'series_pay.php', 'tournament_pay.php', 'verify.php', 'reset_code.php'];
+
+// This page's path from the site root ('player.php', 'owner/prices.php').
+function page_path(string $base): string {
+    $script = basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');
+    return ($base !== '' ? basename(dirname($_SERVER['SCRIPT_NAME'] ?? '')) . '/' : '') . $script;
+}
+
+function page_parent(string $path): ?string {
+    if ($path === 'index.php') return null;
+    if ($path === 'need_player.php' && preg_match('/^[0-9a-f]{32}$/', (string)($_GET['t'] ?? ''))) return 'group.php?t=' . $_GET['t'];
+    if (isset(PAGE_PARENTS[$path])) return PAGE_PARENTS[$path];
+    if (preg_match('#^(owner|admin)/#', $path, $m)) return $m[1] . '/dashboard.php';
+    return 'index.php';
+}
+
+// The back button: js/main.js sends it to the page this tab came from; its
+// link is the page above, for when there is none.
+function back_button_html(string $base): string {
+    $path = page_path($base);
+    $parent = page_parent($path);
+    if ($parent === null) return '';
+    return '<div class="container page-back-wrap"' . (in_array($path, PAGE_NO_RETURN, true) ? ' data-trail="no"' : '') . '>'
+         . '<a class="page-back" href="' . e($base . $parent) . '" data-back>' . e(__('Back')) . '</a></div>';
+}
+
 function render_page(string $title, Html $content, string $base = ''): void {
     // the only part of the nav that changes: it depends on who is logged in
     if (isLoggedIn()) {
@@ -141,6 +183,7 @@ function render_page(string $title, Html $content, string $base = ''): void {
                   . '<a class="footer-link" href="' . e($base) . 'friends.php">' . e(__('Friends')) . '</a>' : '')
             . '</p>'),
         'content'  => $content,
+        'back'     => raw(back_button_html($base)),
         'notice'   => raw($notice),
     ]);
 }

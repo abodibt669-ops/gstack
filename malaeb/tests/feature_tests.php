@@ -247,6 +247,11 @@ check('the table: agreed results only; points, then difference', [['Hawks', 1, 3
 check('a missed game counts with two players saying so, or the only other player', [false, true, true, false], [no_show_counts(1, 5), no_show_counts(2, 5), no_show_counts(1, 1), no_show_counts(0, 1)]);
 check('last month from 2027-01-10', ['2026-12-01', '2027-01-01', '2026-12'], last_month(new DateTimeImmutable('2027-01-10 15:00')));
 
+// The back button's page above, for a page opened with nothing before it.
+check('the page above each page', [null, 'index.php', 'teams.php', 'tournaments.php', 'owner/dashboard.php', 'admin/dashboard.php', 'index.php'],
+    [page_parent('index.php'), page_parent('player.php'), page_parent('team.php'), page_parent('tournament.php'),
+     page_parent('owner/prices.php'), page_parent('admin/edit_court.php'), page_parent('somewhere_new.php')]);
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

@@ -150,3 +150,46 @@ document.addEventListener("DOMContentLoaded", () => {
   }, { threshold: 0.12 });
   items.forEach((el) => io.observe(el));
 });
+
+// The back button (includes/template.php): back to the page this tab came
+// from. The tab keeps a short trail of the Wagti pages it opened, in
+// sessionStorage (this tab only, gone when it closes). Opening the page before
+// the last one counts as going back, so the browser's own back button keeps
+// the trail right too. The language switch is not a new page. With no earlier
+// page (opened from a link, a new tab), the button's own link is used: the
+// page above.
+(() => {
+  const KEY = "wagtiTrail";
+  const pageKey = (href) => {
+    const u = new URL(href, location.href);
+    u.searchParams.delete("lang");
+    return u.pathname + u.search;
+  };
+  let trail = [];
+  try { trail = JSON.parse(sessionStorage.getItem(KEY) || "[]"); } catch (err) { trail = []; }
+  if (!Array.isArray(trail)) trail = [];
+  const here = pageKey(location.href);
+  const wrap = document.querySelector(".page-back-wrap");
+  const skip = wrap && wrap.dataset.trail === "no";       // a checkout or a code page: never returned to
+  if (trail[trail.length - 1] === here) {
+    // the same page again (reloaded, or a form on it sent)
+  } else if (trail[trail.length - 2] === here) {
+    trail.pop();                                           // came back one page
+  } else if (!skip) {
+    trail.push(here);
+  }
+  trail = trail.slice(-30);
+  try { sessionStorage.setItem(KEY, JSON.stringify(trail)); } catch (err) { /* private mode: the link still works */ }
+
+  const back = document.querySelector("[data-back]");
+  if (!back) return;
+  back.addEventListener("click", (ev) => {
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;   // a new tab: the page above
+    if (ev.defaultPrevented) return;                                    // someone else (the trial page) handles it
+    const i = trail[trail.length - 1] === here ? trail.length - 2 : trail.length - 1;
+    if (i >= 0 && trail[i] && trail[i] !== here) {
+      ev.preventDefault();
+      location.href = trail[i];
+    }
+  });
+})();
