@@ -130,8 +130,13 @@ function render_page(string $title, Html $content, string $base = ''): void {
         'nav_auth' => raw($navAuth),
         'nav_extra'=> raw(($conn instanceof mysqli && function_exists('tournaments_ready') && tournaments_ready($conn))
             ? '<li class="nav-optional"><a href="' . e($base) . 'tournaments.php">' . e(__('Tournaments')) . '</a></li>' : ''),
-        'footer_extra' => raw(($conn instanceof mysqli && function_exists('tournaments_ready') && tournaments_ready($conn))
-            ? '<p><a class="footer-link" href="' . e($base) . 'tournaments.php">' . e(__('Tournaments')) . '</a></p>' : ''),
+        'footer_extra' => raw('<p class="footer-links">'
+            . (($conn instanceof mysqli && function_exists('tournaments_ready') && tournaments_ready($conn))
+                ? '<a class="footer-link" href="' . e($base) . 'tournaments.php">' . e(__('Tournaments')) . '</a>' : '')
+            . (($conn instanceof mysqli && function_exists('matches_ready') && isLoggedIn() && matches_ready($conn))
+                ? '<a class="footer-link" href="' . e($base) . 'open_matches.php">' . e(__('Open matches')) . '</a>'
+                  . '<a class="footer-link" href="' . e($base) . 'ranking.php">' . e(__('District ranking')) . '</a>' : '')
+            . '</p>'),
         'content'  => $content,
         'notice'   => raw($notice),
     ]);

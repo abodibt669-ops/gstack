@@ -169,7 +169,7 @@ function points_award_matches(mysqli $conn): int {
 function player_card(mysqli $conn, int $userId): ?array {
     $u = $conn->prepare(
         "SELECT u.user_id, u.full_name, p.district, COALESCE(p.open_to_invites, 1) AS open_to_invites,
-                p.user_id IS NOT NULL AS has_card, " . card_details_cols() . "
+                p.user_id IS NOT NULL AS has_card, " . card_details_cols() . ", " . ranking_col() . " AS show_in_ranking
          FROM users u LEFT JOIN player_profiles p ON p.user_id = u.user_id WHERE u.user_id = ? AND u.role = 'customer'"
     );
     $u->bind_param("i", $userId);
@@ -304,4 +304,11 @@ function rateable_booking(mysqli $conn, int $bookingId, int $userId): ?array {
 // The sports a player ticked on their card form, in the site's order.
 function player_picked_sports(array $post): array {
     return array_values(array_intersect(SPORTS, (array)($post['sports'] ?? [])));
+}
+
+// player_profiles.show_in_ranking for a SELECT, or 0 before migration 016.
+function ranking_col(): string {
+    global $conn;
+    return ($conn instanceof mysqli && schema_ready($conn, '016_open_matches_and_ranking.sql', ['player_profiles.show_in_ranking']))
+        ? 'COALESCE(p.show_in_ranking, 0)' : '0';
 }

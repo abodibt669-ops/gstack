@@ -40,6 +40,12 @@ if (isPost() && $own) {
                                  ON DUPLICATE KEY UPDATE district = VALUES(district), open_to_invites = VALUES(open_to_invites)");
             $p->bind_param("isi", $me, $district, $open);
             $p->execute();
+            if (matches_ready($conn)) {
+                $rk = !empty($_POST['show_in_ranking']) ? 1 : 0;
+                $q = $conn->prepare("UPDATE player_profiles SET show_in_ranking = ? WHERE user_id = ?");
+                $q->bind_param("ii", $rk, $me);
+                $q->execute();
+            }
             if ($details) {
                 $show = array_map(fn($k) => !empty($_POST['show_' . $k]) ? 1 : 0, ['photo' => 'photo', 'side' => 'side', 'bio' => 'bio']);
                 $u = $conn->prepare("UPDATE player_profiles SET photo = ?, preferred_side = ?, bio = ?,
@@ -183,6 +189,9 @@ if ($own) {
     $form = view('partials/player_form.html', [
         'csrf' => csrf_field(), 'rows' => raw($rows), 'picks' => raw($picks), 'districts' => raw($districts), 'about' => raw($about),
         'open_checked' => raw($card['open_to_invites'] ? ' checked' : ''),
+        'ranking'      => raw(matches_ready($conn)
+            ? '<label class="check-line"><input type="checkbox" name="show_in_ranking" value="1"' . ((int)$card['show_in_ranking'] === 1 ? ' checked' : '') . '> '
+              . e(__('Show me in my district\'s ranking (first name and numbers only)')) . '</label>' : ''),
         'points_note' => __('Your :points points are worth :sar SAR off your own share of a group booking (up to :percent% of it).', [
             'points' => $card['points'], 'sar' => halalas_label($card['points'] * POINT_VALUE_HALALAS), 'percent' => POINTS_MAX_SHARE_PERCENT]),
     ])->html;
@@ -193,5 +202,7 @@ render_page($own ? 'My player card' : 'Player card', view('player.html', [
     'title'  => $own ? __('My player card') : __('Player card'),
     'card'   => $view,
     'form'   => raw($form),
+    'links'  => raw(matches_ready($conn) ? '<p class="card-links"><a class="btn btn-dark btn-sm" href="open_matches.php">' . e(__('Open matches')) . '</a> <a class="btn btn-outline btn-sm" href="ranking.php">'
+                    . e(__('District ranking')) . '</a></p>' : ''),
     'others' => $own ? __('Other players see your first name, district, sports, positions and levels, whether you take invites, your overall and skill numbers once :count people who played with you have rated you, your matches and your points, and the photo, foot or hand and line about you only if you tick them. Never your surname, phone or email, or who gave which score. Parts marked with a dashed line are hidden from others.', ['count' => RATING_MIN_SHOWN]) : '',
 ]));

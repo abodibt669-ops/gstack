@@ -180,6 +180,20 @@ check('a PNG is accepted and kept as a JPEG', [true, 'image/jpeg'], [photo_proce
 check('stored photo names can only be our own random ones', [null, null, true],
     [photo_path('../../config/db.php'), photo_path('abc.jpg'), photo_path(str_repeat('a', 32) . '.jpg') !== null]);
 
+// ---------------------------------------------------------------
+echo "\nOpen matches by level, the district ranking (includes/matches.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/matches.php';
+check('a player may join when their level is within 12 of the match', [true, true, false, false],
+    [level_close(70, 70), level_close(58, 70), level_close(57, 70), level_close(85, 70)]);
+check('the levels a match takes, kept within 1-99', [[58, 82], [1, 17], [83, 99]], [level_range(70), level_range(5), level_range(95)]);
+check('a new player counts at the level on their card', [40, 60, 80], array_values(LEVEL_FROM_CARD));
+check('... so a beginner (40) cannot join a match at 80, but an advanced player can', [false, true], [level_close(40, 80), level_close(80, 80)]);
+$rk = ranking_order([['first_name' => 'Badr', 'overall' => 81, 'raters' => 4], ['first_name' => 'Ali', 'overall' => 88, 'raters' => 3],
+                     ['first_name' => 'Fahad', 'overall' => 81, 'raters' => 6], ['first_name' => 'Omar', 'overall' => 70, 'raters' => 9]]);
+check('the ranking: best overall first, more ratings breaks a tie, equal numbers share a place',
+    [['Ali', 1], ['Fahad', 2], ['Badr', 2], ['Omar', 4]], array_map(fn($r) => [$r['first_name'], $r['place']], $rk));
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);
