@@ -26,6 +26,7 @@ php tests/security_tests.php
 php tests/reset_tests.php
 php tests/group_tests.php
 php tests/feature_tests.php
+php tests/slots_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
@@ -379,6 +380,36 @@ and the owner's upcoming bookings say "Have ready: 2 × Padel racket · 4 × Wat
 The price is kept as it was on the day of booking. Needs
 `migrations/012_booking_extras.sql`.
 
+## Closing hours booked by phone or at the door
+**Close hours** on each court of the owner dashboard (`owner/closures.php`):
+pick a date, from and to, and an optional note only the owner sees ("booked by
+phone"). A closed time can't be booked anywhere on Wagti: alone, as a group,
+weekly (that week is refused, or skipped with "Skip the weeks that are taken"),
+as a tournament or monthly tournament night, by moving a booking onto it, or by
+a payment that comes back late. The home page's nearest free time skips it too,
+and no waiting list is offered for it. A time that already has a booking, or is
+held while someone pays, can't be closed. **Open again** frees it, and anyone on
+the waiting list for that time is told. A "to" before the "from" runs past
+midnight (until 08:00 at most); the same time in both closes the whole day.
+Stored in `court_closures` (`migrations/019_court_closures.sql`); before that
+has run the button is there but says the feature is off.
+
+## Bookings past midnight
+A booking from 11 PM to 1 AM works, and so does one from 10 PM to 4 AM (up to
+the longest booking, 8 hours). On the form, an end before the start is the next
+morning, and the page says "Ends after midnight, on the next day." A booking
+belongs to the date it starts on and its end is stored past 24:00 (`25:00:00`
+is 1 AM the next day), so every clash test (`slot_clash()`, `includes/slots.php`)
+compares real moments across the date change. People always see the clock
+(`01:00`). The same rule runs through the price (after midnight each half hour
+is priced as the next day; a cheaper-hours rule can run past midnight too, from
+22:00 to 02:00), refunds, the waiting list, weekly bookings, group bookings,
+team challenges, tournaments and their match nights, the owner's numbers (an
+hour after midnight counts on the next weekday; set `WAGTI_NUMBERS_DAY_TO` up
+to 30 to look into the small hours), and "already started". No table change
+was needed for this. The database connection uses Riyadh time (`+03:00`), the
+same as PHP, so `NOW()` in a query and a booking's time agree.
+
 ## The owner numbers page
 **Numbers** on the owner dashboard (`owner/numbers.php`): hours booked this
 week and last week per court, the times that are usually empty (per weekday,
@@ -430,31 +461,51 @@ The numbers page:
 |---|---|---|
 | `WAGTI_NUMBERS_WEEKS` | `8` | weeks looked back over for "usually empty" |
 | `WAGTI_NUMBERS_EMPTY_PERCENT` | `25` | booked in fewer than this share of those weeks = usually empty |
-| `WAGTI_NUMBERS_DAY_FROM` / `_TO` | `6` / `24` | the hours of the day it looks at |
+| `WAGTI_NUMBERS_DAY_FROM` / `_TO` | `6` / `24` | the hours of the day it looks at (`_TO` up to `30`: past midnight) |
 
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
 `014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`,
-`017_friends_teams_challenges.sql`, `018_monthly_tournaments_titles_results.sql`); until one has run, that feature
+`017_friends_teams_challenges.sql`, `018_monthly_tournaments_titles_results.sql`, `019_court_closures.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 
 ## The opening
 The home page opens with a filmed camera move: a floodlit court at night stands
-in front of the name. The scroll flies the camera down to the ball, which drops
-through the court onto a clock made of twelve courts. Its hands run from 7 to 10
-PM («وقتك. / Your time.», with the hour), then the camera comes down on your lit
-court («ملعبك. / Your court.») and the book button, then the real courts below.
-Each court card is a link to its booking page, shown first in a viewer you turn
-with a finger. Pick football, padel, basketball, volleyball or tennis to change
-the court.
+in front of the name. The scroll flies the camera down to the ball; it goes in,
+the clock of twelve courts comes up at once with its hands at the nearest free
+time («وقتك. / Your time.», with the hour), then straight down to your lit court
+(«ملعبك. / Your court.») and the real courts below. Each court card is a link to
+its booking page, shown first in a viewer you turn with a finger. Pick football,
+padel, basketball, volleyball or tennis to change the court.
+
+A bar fixed at the bottom (`#op-next`) always shows the chosen sport's nearest
+free hour: when, and on which court, with a button that opens the booking page
+with that time filled in. It is real: `next_free_slots()` (`includes/slots.php`)
+works it out on every load, by the booking page's own rules (courts that are
+listed and open, not booked, not held while someone pays, not closed by the
+owner, not started; one hour, starting at least 10 minutes ahead, the cheaper
+court first when two are free at once). The page carries every sport's in
+
+    <script type="application/json" id="next-slots">{"Football":{"start":"2027-01-01T20:00:00+03:00",
+      "court":"…","courtEn":"…","url":"booking.php?court_id=1&date=2027-01-01&start=20:00&end=21:00"},
+      "Padel":null, …}</script>
+
+(`null`: nothing free in the next 14 days; the bar says so). Nothing is cached:
+the page asks `next_slots.php` again when the time shown comes, and every 5
+minutes while it is open, and `wagti.setNext(object)` (same shape) puts new
+times in from outside. A time that has passed, or a link that is not to the
+booking page, is never shown. The booking page checks the time again when it
+opens: if someone took it meanwhile it says so and fills in that court's next
+free time instead. Courts have one name for now, so `court` and `courtEn` are
+the same.
 
 The move is pictures, rendered once per sport, one file each, in
 `img/opening/film/<Sport>/`: `p/` and `w/` (112 each, for tall and wide
 screens), `t/` (48, the court from all round) and `c/` (the clock: the dial for
-each shape, each hour lit, the near view, a 6x4 sprite of the ball turning, and
-the still pictures). Next to them sit the masts cut out to stand in front of the
+each shape, `h1` to `h12` for each hour lit, your court lit, the ring, and a
+6x4 sprite of the ball turning). Next to them sit the masts cut out to stand in front of the
 name (`front-<Sport>-p.webp`, `-w.webp`) and each sport's card picture and ball
 (`card-<Sport>.jpg`, `ball-<Sport>.jpg`). `js/opening/scene.js` draws them on a
 canvas as you scroll, with the clock's hands, the rolling ball and the rings of
@@ -463,7 +514,8 @@ and where its ball lands. The pictures and those numbers belong together:
 replace the whole `film/` folder and both scripts at once.
 
 Only the sport on screen is downloaded: its first picture, then every 4th, the
-clock, then the ones between. `includes/opening_frames.php` checks that a sport
+clock (with only the four hours around the nearest free time), then the ones
+between. `includes/opening_frames.php` checks that a sport
 has every picture and versions every address from the files' names, sizes and
 times; the folder's `.htaccess` serves `.webp` and `.jpg` only, the `.webp`
 cached for a year, so a new set reaches everyone at once under new addresses.
@@ -471,8 +523,9 @@ The stylesheet and scripts carry their own version (`{{v:path}}` in a template),
 so a returning visitor never gets new pictures with old code. Every picture is
 a plain image from the site itself, so the Content-Security-Policy stays as
 strict as before. With motion reduced, or no scripts, the opening shows three
-still pictures instead (the ball, the clock, your court), and the court links
-still work.
+still pictures instead (the ball, the clock, your court; with scripts the
+still clock is drawn at the nearest free time), and the court links and the
+bar still work.
 
 ## The back button
 Every page but the home page has a «رجوع / Back» button at the top, in the same
@@ -558,6 +611,7 @@ malaeb/
   includes/waitlist.php  tools/run_jobs.php           # the waiting list, and the scheduled jobs
   booking.php + includes/series.php  series_pay.php  series_callback.php   # fixed weekly booking
   owner/prices.php  includes/prices.php                # cheaper quiet hours
+  includes/slots.php  owner/closures.php  next_slots.php   # is a time free: clashes, past midnight, closed hours, the nearest free time
   player.php  rate.php  includes/players.php  config/districts.php        # cards, ratings, points
   need_player.php  includes/requests.php               # «ناقصنا لاعب»
   tournaments.php  tournament.php  tournament_pay.php  tournament_callback.php  owner/tournaments.php  includes/tournaments.php
