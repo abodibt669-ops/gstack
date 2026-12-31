@@ -1,7 +1,8 @@
 <!-- The opening: a filmed camera move, as pictures moved by the scroll
-     (js/opening/frames.js, img/opening/frames/), with still pictures instead
-     when motion is reduced (the "flat" class, which is also what shows
-     without scripts). -->
+     (js/opening/scene.js, img/opening/film/): down to the ball, through the
+     court onto a clock of twelve courts from 7 to 10 PM, then down to your
+     court. Still pictures instead when motion is reduced (the "flat" class,
+     which is also what shows without scripts). -->
 <section class="opening flat" id="op" aria-labelledby="op-word" data-frames="{{opening_frames}}">
   <div class="op-trip" id="op-trip">
     <div class="op-stage" id="op-stage">
@@ -15,12 +16,16 @@
           <div class="op-sports" id="op-sports" role="group" aria-label="{{t:Choose a sport}}">{{sport_buttons}}</div>
           <p class="op-cue"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v13M3.5 9.5 9 15l5.5-5.5"/></svg><span>{{t:Scroll down to the ball}}</span></p>
         </div>
-        <div class="op-cap" id="op-cap1"><h2>{{t:Your time. Your court.}}</h2><a class="op-btn" id="op-book" href="#op-courts">{{t:Book your court}}</a></div>
+        <div class="op-cap" id="op-cap1"><h2>{{t:Your time.}}</h2><span class="op-time" id="op-time" dir="ltr" data-pm="{{t:PM}}"></span></div>
+        <div class="op-cap" id="op-cap2"><h2>{{t:Your court.}}</h2></div>
+        <div class="op-cap" id="op-cap3"><a class="op-btn" id="op-book" href="#op-courts">{{t:Book your court}}</a></div>
+        <div class="op-prog" id="op-prog" aria-hidden="true"><i></i></div>
       </div>
     </div>
     <div class="op-stills">
-      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="{{ball_wide}}"><img data-still="052" src="{{ball_phone}}" alt="" loading="lazy"></picture></figure>
-      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="{{end_wide}}"><img data-still="080" src="{{end_phone}}" alt="" loading="lazy"></picture><figcaption>{{t:Your time. Your court.}}</figcaption></figure>
+      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="{{ball_wide}}"><img data-still="ball" src="{{ball_phone}}" alt="" loading="lazy"></picture></figure>
+      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="{{clock_wide}}"><img data-still="clock" src="{{clock_phone}}" alt="" loading="lazy"></picture><figcaption>{{t:Your time.}}</figcaption></figure>
+      <figure><picture><source media="(min-aspect-ratio:1/1)" srcset="{{end_wide}}"><img data-still="end" src="{{end_phone}}" alt="" loading="lazy"></picture><figcaption>{{t:Your court.}}</figcaption></figure>
     </div>
   </div>
 
@@ -85,5 +90,6 @@
   </div>
 </section>
 
-<script src="js/opening/frames.js" defer></script>
-<script src="js/opening.js" defer></script>
+<script src="js/opening/courts.js{{v:js/opening/courts.js}}" defer></script>
+<script src="js/opening/scene.js{{v:js/opening/scene.js}}" defer></script>
+<script src="js/opening.js{{v:js/opening.js}}" defer></script>

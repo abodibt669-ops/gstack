@@ -1,10 +1,12 @@
 // js/opening.js — the opening at the top of the home page.
 //
-// A floodlit court at night stands in front of the name; scrolling flies the
-// camera down to the ball and up again over the pitch, then on to Wagti's real
-// courts below, each a real link to its booking page (opened first in a viewer
-// you turn by finger). The camera move is pictures (js/opening/frames.js), one
-// set per sport, chosen with the sport buttons.
+// A floodlit court at night stands in front of the name. Scrolling flies the
+// camera down to the ball, which drops through the court onto a clock made of
+// twelve courts whose hands run from 7 to 10 PM ("Your time."), then down to
+// your own lit court ("Your court.") and on to Wagti's real courts below, each
+// a real link to its booking page (opened first in a viewer you turn by
+// finger). The camera move is pictures (js/opening/scene.js), one set per
+// sport, chosen with the sport buttons.
 //
 // Every word comes from the page (translated on the server). With motion
 // reduced, or no scripts, the opening stays "flat": still pictures, and the
@@ -12,27 +14,30 @@
 (() => {
   "use strict";
   const op = document.getElementById("op");
-  if (!op || typeof startFrames !== "function") return;
+  if (!op || typeof startScene !== "function" || typeof Courts !== "object") return;
   const $ = (id) => document.getElementById(id);
   let frames = null;
   try { frames = op.dataset.frames ? JSON.parse(op.dataset.frames) : null; } catch { frames = null; }
   if (!frames || !frames.sports || !frames.sports.Football) return;   // no pictures: the stills in the markup
+  Courts.v = frames.v;
   const trip = $("op-trip"), stage = $("op-stage"), courts = $("op-courts"), grid = $("op-grid"), dlg = $("op-dlg");
-  const header = document.querySelector(".site-header");
+  const header = document.querySelector(".site-header"), fill = op.querySelector("#op-prog i"), time = $("op-time");
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const ar = document.documentElement.lang === "ar";
   let sport = "Football", only = "", world = null, viewer = null;
   const flat = () => op.classList.contains("flat");
   const wide = () => stage.clientWidth > stage.clientHeight;
   op.classList.add("op-js");
 
   // ---- the stills and the masts in front of the name follow the sport ----
-  const pic = (path) => `img/opening/frames/${sport.toLowerCase()}/${path}?v=${frames.v}`;
   function dress() {
-    const f = wide() ? "wide" : "phone";
-    $("op-front").src = pic(`front-${f}.webp`);
-    $("op-poster").src = pic(`${f}/000.webp`);
-    for (const m of op.querySelectorAll("[data-still]")) m.src = pic(`${f}/${m.dataset.still}.webp`);
+    const k = wide() ? "w" : "p";
+    $("op-front").src = Courts.url(`front-${sport}-${k}.webp`);
+    $("op-poster").src = Courts.url(`${sport}/${k}/000.webp`);
+    const still = { ball: `${sport}/c/close-${k}.webp`, clock: `${sport}/c/still-${k}.webp`, end: `${sport}/${k}/111.webp` };
+    for (const m of op.querySelectorAll("[data-still]")) m.src = Courts.url(still[m.dataset.still]);
     for (const s of op.querySelectorAll(".op-stage source, .op-stills source")) s.remove();   // the script picks the shape now
+    op.style.setProperty("--light", Courts.list[sport].light);
   }
   function showOnly() {
     for (const card of grid.querySelectorAll(".op-card")) card.hidden = !!only && card.dataset.sport !== only;
@@ -40,17 +45,23 @@
   }
 
   // ---- scroll -> camera move ----
-  const caps = [[-1, 0.06], [0.87, 2]].map((r, i) => ({ r, el: $("op-cap" + i), on: null }));
+  // cap0 the sports, cap1 "Your time." and the clock's hour, cap2 "Your court.", cap3 the button
+  const caps = [[-1, 0.045], [0.485, 0.645], [0.835, 0.925], [0.945, 2]].map((r, i) => ({ r, el: $("op-cap" + i), on: null }));
   const word = $("op-word"), front = $("op-front");
-  function overlay(p) {
+  let seen = "";
+  function overlay(p, hour) {
     for (const c of caps) {
-      const [a, b] = c.r, o = Math.max(0, Math.min(1, (p - a) / 0.03, (b - p) / 0.03));
+      const [a, b] = c.r, o = Math.max(0, Math.min(1, (p - a) / 0.02, (b - p) / 0.02));
       if (o !== c.on) { c.on = o; c.el.style.opacity = o; c.el.style.visibility = o > 0.02 ? "visible" : "hidden"; }
     }
+    if (fill) fill.style.transform = `scaleY(${p})`;
+    // The hour the clock's hands show, to five minutes: 7:00 PM ... 10:00 PM.
+    const m = Math.round(hour * 12) * 5, s = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+    if (time && s !== seen) { seen = s; time.textContent = ar ? `${time.dataset.pm} ${s}` : `${s} ${time.dataset.pm}`; }
     // The name lifts away before the camera starts to move.
-    const w = Math.max(0, 1 - p / 0.045);
+    const w = Math.max(0, 1 - p / 0.032);
     word.style.opacity = w; word.style.transform = `translateY(${(1 - w) * -36}px)`;
-    front.style.opacity = p > 0.05 ? 0 : 1;
+    front.style.opacity = p > 0.034 ? 0 : 1;
   }
   const progress = () => {
     const top = trip.getBoundingClientRect().top;
@@ -96,7 +107,7 @@
     $("op-dbook").href = card.getAttribute("href");
     $("op-view").dataset.sport = card.dataset.sport;      // its still shows until the ring arrives
     dlg.showModal(); dlg.scrollTop = 0;
-    if (!world) world = startFrames(stage, { data: frames });   // with the stills, just for the viewer
+    if (!world) world = startScene(stage);                // with the stills, just for the viewer
     viewer = world.view($("op-view"), card.dataset.sport); $("op-hint").hidden = false;
   });
   $("op-close").addEventListener("click", () => dlg.close());
@@ -117,7 +128,7 @@
     if (header) header.classList.remove("on-dark");
     if (world) { world.stop(); world = null; }
     if (dlg.open) dlg.close();
-    overlay(0);
+    overlay(0, 7);
   };
   dress();
   let shape = wide();
@@ -125,8 +136,8 @@
   if (calm.matches) return;                       // stills, as in the markup
   op.classList.remove("flat");
   caps[0].el.style.opacity = 1; caps[0].el.style.visibility = "visible";
-  world = startFrames(stage, {
-    data: frames, onFrame: (p) => { if (!viewer) overlay(p); },
+  world = startScene(stage, {
+    onFrame: (p, hour) => { if (!viewer) overlay(p, hour); },
     onReady: () => world?.canvas.classList.add("on"), onLost: goFlat,
   });
   world.setSport(sport, true);

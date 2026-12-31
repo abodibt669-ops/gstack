@@ -2,40 +2,49 @@
 // ============================================================
 //  opening_frames.php — the pictures for the opening, if they are there.
 //
-//  The opening can play pre-rendered pictures instead of drawing in 3D
-//  (js/opening/frames.js). They live in
-//      img/opening/frames/<sport>/phone/000.webp, 001.webp ...   portrait
-//      img/opening/frames/<sport>/wide/000.webp ...              computer
-//      img/opening/frames/<sport>/turn/000.webp ...              court viewer
-//  with <sport> in lower case (football, padel ...). A sport counts once it
-//  has both a phone and a wide set; numbering must start at 000 with no gaps.
+//  The opening is a filmed-looking camera move (js/opening/scene.js): the
+//  ball drops through the court, twelve courts turn into a clock that runs
+//  from 7 to 10 PM, then the camera comes down on your lit court. Each sport
+//  has its own pictures, one file each, in img/opening/film/:
+//      <Sport>/p/000.webp ... 111.webp   the film, tall screens
+//      <Sport>/w/000.webp ... 111.webp   the film, wide screens
+//      <Sport>/t/000.webp ... 047.webp   the court from all round (viewer)
+//      <Sport>/c/...                     the clock of twelve courts
+//      front-<Sport>-p.webp, front-<Sport>-w.webp, ball-<Sport>.jpg, card-<Sport>.jpg
+//  A sport counts only when every one of its pictures is there, because the
+//  scene's timing is written for exactly these (old code with new pictures,
+//  or the reverse, does not play right).
 //
 //  The result goes on the page as data-frames. Its "v" is a hash of every
 //  file's name, size and time, added to each picture's address, so the
-//  pictures are cached for a year (img/opening/frames/.htaccess) and still
-//  change the moment new ones are copied in. No pictures: [] and the opening
-//  stays the live 3D one.
+//  pictures are cached for a year (img/opening/film/.htaccess) and still
+//  change the moment new ones are copied in. No complete sport: [] and the
+//  opening shows its still pictures.
 // ============================================================
 
 defined('MALAEB') or exit('Direct access is not allowed.');
 
-const OPENING_FRAME_FORMS = ['phone', 'wide', 'turn'];
+const OPENING_FILM = ['p' => 112, 'w' => 112, 't' => 48];
+const OPENING_CLOCK = ['p', 'w', 'h7', 'h8', 'h9', 'h10', 'near', 'ball', 'still-p', 'still-w', 'close-p', 'close-w'];
 
 function opening_frames(?string $dir = null): array {
-    $dir ??= dirname(__DIR__) . '/img/opening/frames';
+    $dir ??= dirname(__DIR__) . '/img/opening/film';
     $sports = [];
     $sig = '';
     foreach (SPORTS as $sport) {
-        $forms = [];
-        foreach (OPENING_FRAME_FORMS as $form) {
-            $n = 0;
-            while (is_file($f = sprintf('%s/%s/%s/%03d.webp', $dir, strtolower($sport), $form, $n))) {
-                $sig .= "$f " . filesize($f) . ' ' . filemtime($f) . "\n";
-                $n++;
-            }
-            if ($n > 0) $forms[$form] = $n;
+        $files = ["front-$sport-p.webp", "front-$sport-w.webp", "ball-$sport.jpg", "card-$sport.jpg"];
+        foreach (OPENING_FILM as $kind => $n) {
+            for ($i = 0; $i < $n; $i++) $files[] = sprintf('%s/%s/%03d.webp', $sport, $kind, $i);
         }
-        if (isset($forms['phone'], $forms['wide'])) $sports[$sport] = $forms;
+        foreach (OPENING_CLOCK as $c) $files[] = "$sport/c/$c.webp";
+        $one = '';
+        foreach ($files as $f) {
+            $path = "$dir/$f";
+            if (!is_file($path)) continue 2;          // a picture is missing: not this sport
+            $one .= "$f " . filesize($path) . ' ' . filemtime($path) . "\n";
+        }
+        $sig .= $one;
+        $sports[$sport] = OPENING_FILM;
     }
     return $sports ? ['v' => substr(sha1($sig), 0, 12), 'sports' => $sports] : [];
 }

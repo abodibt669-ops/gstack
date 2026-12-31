@@ -170,28 +170,30 @@ check('HTTPS is recognised directly and behind a proxy, and plain HTTP is not',
     array_map(fn($c) => $c[1], $cases), $got);
 
 // ---------------------------------------------------------------
-echo "\nOpening pictures (img/opening/frames/)\n";
+echo "\nOpening pictures (img/opening/film/)\n";
 // ---------------------------------------------------------------
-$ht = (string)@file_get_contents("$root/img/opening/frames/.htaccess");
-check('the pictures folder serves .webp only, cached for a year as immutable',
+$ht = (string)@file_get_contents("$root/img/opening/film/.htaccess");
+check('the pictures folder serves .webp and .jpg only, the .webp cached for a year as immutable',
     [true, true, true],
     [str_contains($ht, 'Header set Cache-Control "public, max-age=31536000, immutable"'),
-     str_contains($ht, '<FilesMatch "^(?!.+\.webp$)">'),
+     str_contains($ht, '<FilesMatch "^(?!.+\.(webp|jpg)$)">'),
      str_contains($ht, 'Require all denied')]);
 require_once __DIR__ . '/../includes/validation.php';
 require_once __DIR__ . '/../includes/opening_frames.php';
-$tmp = sys_get_temp_dir() . '/wagti-frames-' . bin2hex(random_bytes(4));
-$put = function (string $sub, int $n) use ($tmp) {
-    @mkdir("$tmp/$sub", 0777, true);
-    for ($i = 0; $i < $n; $i++) file_put_contents(sprintf('%s/%s/%03d.webp', $tmp, $sub, $i), "x$i");
+$tmp = sys_get_temp_dir() . '/wagti-film-' . bin2hex(random_bytes(4));
+$put = function (string $sport) use ($tmp) {
+    $files = ["front-$sport-p.webp", "front-$sport-w.webp", "ball-$sport.jpg", "card-$sport.jpg"];
+    foreach (OPENING_FILM as $kind => $n) for ($i = 0; $i < $n; $i++) $files[] = sprintf('%s/%s/%03d.webp', $sport, $kind, $i);
+    foreach (OPENING_CLOCK as $c) $files[] = "$sport/c/$c.webp";
+    foreach ($files as $f) { @mkdir(dirname("$tmp/$f"), 0777, true); file_put_contents("$tmp/$f", "x $f"); }
 };
-$put('football/phone', 3); $put('football/wide', 3); $put('football/turn', 2);
-$put('padel/phone', 2);                                   // no wide set: not used
-$put('tennis/phone', 1); $put('tennis/wide', 1); file_put_contents("$tmp/tennis/wide/002.webp", 'gap');
+$put('Football'); $put('Tennis'); $put('Padel');
+unlink("$tmp/Tennis/p/080.webp");                         // one film picture missing
+unlink("$tmp/Padel/c/h9.webp");                           // one hour of the clock missing
 $a = opening_frames($tmp);
-check('the server lists only complete picture sets, counted from 000 with no gaps',
-    ['Football' => ['phone' => 3, 'wide' => 3, 'turn' => 2], 'Tennis' => ['phone' => 1, 'wide' => 1]], $a['sports'] ?? null);
-file_put_contents("$tmp/football/wide/001.webp", 'changed picture');
+check('the server lists only sports with every picture (112 film, 48 turn and the clock)',
+    ['Football' => ['p' => 112, 'w' => 112, 't' => 48]], $a['sports'] ?? null);
+file_put_contents("$tmp/Football/w/001.webp", 'changed picture');
 check('changed pictures get a new version, so a year of caching never serves an old one',
     true, ($a['v'] ?? '') !== (opening_frames($tmp)['v'] ?? ''));
 check('no pictures: nothing is listed (the opening keeps its stills)',
@@ -200,22 +202,23 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, File
     $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
 }
 rmdir($tmp);
-$fjs = (string)file_get_contents("$root/js/opening/frames.js");
+$sjs = (string)file_get_contents("$root/js/opening/scene.js") . (string)file_get_contents("$root/js/opening/courts.js");
 check('the picture player asks this site only, by versioned address, with no blob: or data: pictures',
-    [true, false, false],
-    [str_contains($fjs, '`img/opening/frames/${sport.toLowerCase()}/${form}/${String(i).padStart(3, "0")}.webp?v=${D.v}`'),
-     (bool)preg_match('#https?://#', $fjs), (bool)preg_match('/createObjectURL|atob\(|data:image/', $fjs)]);
+    [true, true, false, false],
+    [str_contains($sjs, 'url(path) { return `${this.base}${path}?v=${this.v}`; }'),
+     str_contains($sjs, 'base: "img/opening/film/"'),
+     (bool)preg_match('#https?://#', $sjs), (bool)preg_match('/createObjectURL|atob\(|data:image|fetch\(/', $sjs)]);
 $want = [];
-foreach (SPORTS as $s) $want[$s] = ['phone' => 81, 'wide' => 81, 'turn' => 48];
-check("the owner's pictures are all here: 81 a court for phones and for computers, 48 to turn it",
+foreach (SPORTS as $s) $want[$s] = ['p' => 112, 'w' => 112, 't' => 48];
+check("the owner's pictures are all here: 112 a court for phones and for computers, 48 to turn it, and the clock",
     $want, opening_frames()['sports'] ?? null);
-$missing = [];
-foreach (SPORTS as $s) {
-    $l = strtolower($s);
-    foreach (["img/opening/frames/$l/front-phone.webp", "img/opening/frames/$l/front-wide.webp", "img/opening/card-$l.jpg", "img/opening/ball-$l.jpg"] as $f)
-        if (!is_file("$root/$f")) $missing[] = $f;
-}
-check('every sport has its masts cut-out, card picture and ball', [], $missing);
+check('the old pictures are gone, so no page can mix them with the new scene',
+    [false, false], [is_dir("$root/img/opening/frames"), is_file("$root/js/opening/frames.js")]);
+$idx = (string)file_get_contents("$root/templates/index.html");
+check('the opening scripts carry their version, so new pictures never meet old code',
+    [true, true, true],
+    [str_contains($idx, 'js/opening/courts.js{{v:js/opening/courts.js}}'), str_contains($idx, 'js/opening/scene.js{{v:js/opening/scene.js}}'),
+     str_contains($idx, 'js/opening.js{{v:js/opening.js}}')]);
 
 // ---------------------------------------------------------------
 echo "\n" . str_repeat('-', 46) . "\n";

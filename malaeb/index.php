@@ -71,16 +71,17 @@ foreach (SPORTS as $i => $s) {
 // The opening's still pictures for the first paint, the football court (the
 // script swaps them when another sport is picked), with the files' version.
 $frames = opening_frames();
-$pic = fn(string $f): string => 'img/opening/frames/football/' . $f . '?v=' . ($frames['v'] ?? '');
+$pic = fn(string $f): string => 'img/opening/film/' . $f . '?v=' . ($frames['v'] ?? '');
 
 $content = view('index.html', [
     'opening_cards'  => raw($openingCards),
     // the opening's pictures, counted and versioned (includes/opening_frames.php)
     'opening_frames' => $frames ? json_encode($frames) : '',
-    'still_phone' => $pic('phone/000.webp'), 'still_wide' => $pic('wide/000.webp'),
-    'front_phone' => $pic('front-phone.webp'), 'front_wide' => $pic('front-wide.webp'),
-    'ball_phone'  => $pic('phone/052.webp'), 'ball_wide'  => $pic('wide/052.webp'),
-    'end_phone'   => $pic('phone/080.webp'), 'end_wide'   => $pic('wide/080.webp'),
+    'still_phone' => $pic('Football/p/000.webp'),     'still_wide' => $pic('Football/w/000.webp'),
+    'front_phone' => $pic('front-Football-p.webp'),   'front_wide' => $pic('front-Football-w.webp'),
+    'ball_phone'  => $pic('Football/c/close-p.webp'), 'ball_wide'  => $pic('Football/c/close-w.webp'),
+    'clock_phone' => $pic('Football/c/still-p.webp'), 'clock_wide' => $pic('Football/c/still-w.webp'),
+    'end_phone'   => $pic('Football/p/111.webp'),     'end_wide'   => $pic('Football/w/111.webp'),
     'sport_buttons'  => raw($sportButtons),
     'filter_buttons' => raw($filterButtons),
     'sport_options' => raw($sportOptions),
