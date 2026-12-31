@@ -369,6 +369,7 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
         audit('group.confirmed', ['group' => (int)$g['group_id'], 'booking' => (int)$g['booking_id'], 'players' => (int)$g['players']]);
         group_tell($conn, $g, 'confirmed');
         if (function_exists('refund_rebooked')) refund_rebooked($conn, (int)$g['booking_id']);
+        if (function_exists('coach_tell_booked')) coach_tell_booked($conn, (int)$g['booking_id']);
         return 'confirmed';
     } catch (mysqli_sql_exception $e) {
         $conn->rollback();

@@ -1,0 +1,21 @@
+<section class="section container">
+  <div class="card form-card">
+    <h1>{{t:Coach with the court}}</h1>
+    <p class="muted">{{t:Coach on Wagti: players book a court and you together, and your fee is paid with the booking. Wagti checks every coach before players see them.}}</p>
+    {{state}}
+    {{alerts}}
+    <form method="POST" action="coach.php">
+      {{csrf}}
+      <input type="hidden" name="action" value="save">
+      <fieldset class="choice-row"><legend>{{t:Sports you coach}}</legend>{{boxes}}</fieldset>
+      <label for="fee_per_hour">{{t:Your fee per hour (SAR)}}</label>
+      <input type="number" id="fee_per_hour" name="fee_per_hour" min="{{fee_min}}" max="{{fee_max}}" step="1" inputmode="numeric" value="{{f_fee}}" required>
+      <label for="district">{{t:District}}</label>
+      <select id="district" name="district">{{districts}}</select>
+      <label for="bio">{{t:A line about you (players see it)}}</label>
+      <input type="text" id="bio" name="bio" maxlength="200" value="{{f_bio}}" placeholder="{{t:e.g. padel coach, 6 years, beginners welcome}}">
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{submit}}</button></div>
+    </form>
+  </div>
+  {{sessions}}
+</section>

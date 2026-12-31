@@ -6,6 +6,8 @@ require_once __DIR__ . '/includes/throttle.php';
 
 $error = '';
 $name = $email = $phone = '';
+// Came with a friend's invite link (includes/referrals.php): kept until the account is made.
+if (isset($_GET['ref'])) referral_remember(strtoupper(input($_GET, 'ref')));
 
 if (isPost()) {
     csrf_check();
@@ -45,6 +47,7 @@ if (isPost()) {
             // take the address, and the old code would then hit a raw SQL error.
             $ins->execute();
             audit('account.created', ['account' => (int)$ins->insert_id]);
+            referral_attach($conn, (int)$ins->insert_id);
 
             // The account exists, but they are not logged in until they type
             // the code sent to the number they gave (verify.php). With the

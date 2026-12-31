@@ -302,11 +302,15 @@ function next_free_slots(mysqli $conn, ?DateTimeImmutable $now = null): array {
     foreach ($best as $s => [$t, $court]) {
         $at = (new DateTimeImmutable('@' . $t))->setTimezone($zone);
         $to = $at->modify('+' . NEXT_SLOT_MINUTES . ' minutes');
+        // A last-minute price on this hour (includes/lastminute.php) rides along with the court's name.
+        $deal = function_exists('lastminute_percent') ? lastminute_percent($conn, (int)$court['court_id'], $at->format('Y-m-d'), $at->format('H:i'), $now) : 0;
+        [$dealAr, $dealEn] = $deal ? explode("\n", in_both_langs(fn() => ' · ' . __(':pct% off', ['pct' => $deal]))) : ['', ''];
         $out[$s] = [
             'start'   => $at->format(DATE_ATOM),
             // Courts have one name for now, the same in both languages.
-            'court'   => $court['name'],
-            'courtEn' => $court['name'],
+            'court'   => $court['name'] . $dealAr,
+            'courtEn' => $court['name'] . $dealEn,
+            'deal'    => $deal,
             // the booking page with this time filled in (and checked again there)
             'url'     => 'booking.php?court_id=' . (int)$court['court_id'] . '&date=' . $at->format('Y-m-d')
                        . '&start=' . $at->format('H:i') . '&end=' . $to->format('H:i'),
@@ -331,7 +335,7 @@ function next_slot_words(?array $s, string $sport, ?DateTimeImmutable $now = nul
           : ($day === 1 ? __('Tomorrow') : __($at->modify($late ? '-1 day' : '+0 days')->format('l')));
     $time = ltr_isolate($at->format('g:i')) . ' ' . __($h < 12 ? 'AM' : 'PM');
     return ['label' => __('Next free time') . (current_lang() === 'ar' ? '، ' : ', ') . __($sport),
-            'time' => $word . ' ' . $time, 'court' => $s['court'], 'go' => __('Book'),
+            'time' => $word . ' ' . $time, 'court' => current_lang() === 'ar' ? $s['court'] : ($s['courtEn'] ?? $s['court']), 'go' => __('Book'),
             'href' => $s['url'], 'class' => ''];
 }
 
@@ -341,10 +345,18 @@ function hours_ready(mysqli $conn): bool {
     return schema_ready($conn, '020_court_hours.sql', ['court_hours']);
 }
 
+function special_ready(mysqli $conn): bool {
+    return schema_ready($conn, '022_special_hours.sql', ['court_special_hours']);
+}
+
 // Courts' weeks: [court_id => [weekday 0-6 (Sunday first) => [opens, closes]
 // in minutes from that day's midnight (closes past 1440 after midnight), or
 // null on a day off]]. A court with no set hours is left out: it can be
 // booked at any time. Read once per request; hours_forget() after a change.
+// Special hours (Ramadan, Eid: migration 022) ride along under 'special':
+// [['id', 'kind', 'from' => 'Y-m-d', 'to' => 'Y-m-d', 'h' => [opens, closes]
+// or null], ...], the ones not over before yesterday. A court with special
+// hours but no weekly ones is open all day outside them ('weekly' => false).
 function courts_weeks(mysqli $conn, array $courtIds): array {
     static $seen = [];
     if ($courtIds === [-1]) { $seen = []; return []; }
@@ -358,6 +370,16 @@ function courts_weeks(mysqli $conn, array $courtIds): array {
             $id = (int)$r['court_id'];
             if (!$seen[$id]) $seen[$id] = array_fill(0, 7, null);
             $seen[$id][(int)$r['weekday']] = (int)$r['is_closed'] ? null : [slot_minutes($r['opens_at']), slot_minutes($r['closes_at'])];
+        }
+        if (special_ready($conn)) {
+            $rows = $conn->query("SELECT special_id, court_id, kind, from_date, to_date, is_closed, opens_at, closes_at FROM court_special_hours
+                                  WHERE court_id IN ($in) AND to_date >= CURDATE() - INTERVAL 1 DAY ORDER BY from_date");
+            foreach ($rows as $r) {
+                $id = (int)$r['court_id'];
+                if (!$seen[$id]) $seen[$id] = array_fill(0, 7, [0, 1440]) + ['weekly' => false];
+                $seen[$id]['special'][] = ['id' => (int)$r['special_id'], 'kind' => $r['kind'], 'from' => $r['from_date'], 'to' => $r['to_date'],
+                                           'h' => (int)$r['is_closed'] ? null : [slot_minutes($r['opens_at']), slot_minutes($r['closes_at'])]];
+            }
         }
     }
     $out = [];
@@ -392,13 +414,31 @@ function weekday_of(string $date): int {
 // Pure: the open spans around $date in minutes from its midnight: the night
 // before's hours after midnight, the day's own and the next day's, joined.
 function hours_spans(array $week, string $date): array {
-    $w = weekday_of($date);
+    $d0 = new DateTimeImmutable($date);
     $spans = [];
     foreach ([-1, 0, 1] as $k) {
-        $h = $week[($w + $k + 7) % 7] ?? null;
+        $h = hours_day($week, $d0->modify($k . ' day')->format('Y-m-d'));
         if ($h) $spans[] = [$h[0] + 1440 * $k, $h[1] + 1440 * $k];
     }
     return spans_join($spans);
+}
+
+// Pure: the special period (Ramadan, Eid) $date falls in, or null.
+function hours_special_for(array $week, string $date): ?array {
+    foreach ($week['special'] ?? [] as $sp) if ($sp['from'] <= $date && $date <= $sp['to']) return $sp;
+    return null;
+}
+
+// Pure: $date's hours: [opens, closes], or null when closed that day. A
+// special period replaces the weekly day.
+function hours_day(array $week, string $date): ?array {
+    $sp = hours_special_for($week, $date);
+    return $sp ? $sp['h'] : ($week[weekday_of($date)] ?? null);
+}
+
+// Are weekly hours set (not only special ones)?
+function hours_weekly_set(array $week): bool {
+    return $week !== [] && ($week['weekly'] ?? true);
 }
 
 // Pure: is start..end on $date inside the opening hours? Always, with none set.
@@ -420,7 +460,7 @@ function hours_closed_spans(array $week, DateTimeImmutable $since, int $days): a
     $open = [];
     for ($i = -1; $i <= $days + 1; $i++) {
         $d = $day0->modify(($i >= 0 ? '+' : '') . $i . ' days');
-        $h = $week[(int)$d->format('w')] ?? null;
+        $h = hours_day($week, $d->format('Y-m-d'));
         if ($h) $open[] = [$d->modify('+' . $h[0] . ' minutes')->getTimestamp(), $d->modify('+' . $h[1] . ' minutes')->getTimestamp()];
     }
     $t = $day0->getTimestamp(); $end = $day0->modify('+' . ($days + 2) . ' days')->getTimestamp();
@@ -448,8 +488,14 @@ function hours_words(?array $h): string {
 
 // Why a time on $date is refused, with that day's hours.
 function hours_message(array $week, string $date): string {
-    $w = weekday_of($date); $h = $week[$w] ?? null;
+    $w = weekday_of($date); $h = hours_day($week, $date);
     $day = __(weekday_names()[$w]);
+    if ($sp = hours_special_for($week, $date)) {
+        $kind = __(SPECIAL_KINDS[$sp['kind']] ?? 'Special hours');
+        return $h
+            ? __('On :date (:kind) this court is open :hours. Please choose a time inside those hours.', ['date' => ltr_isolate($date), 'kind' => $kind, 'hours' => hours_words($h)])
+            : __('This court is closed on :date (:kind). Please choose another day.', ['date' => ltr_isolate($date), 'kind' => $kind]);
+    }
     return $h
         ? __('On :day this court is open :hours. Please choose a time inside those hours.', ['day' => $day, 'hours' => hours_words($h)])
         : __('This court is closed on :day. Please choose another day.', ['day' => $day]);
@@ -522,27 +568,96 @@ function hours_outside_bookings(mysqli $conn, int $courtId): array {
 // "Closed today" or "Open 24 hours today". '' with no set hours.
 function hours_today_html(array $week, ?string $date = null): string {
     if (!$week) return '';
-    $h = $week[weekday_of($date ?? date('Y-m-d'))] ?? null;
+    $date ??= date('Y-m-d');
+    $sp = hours_special_for($week, $date);
+    if (!$sp && !hours_weekly_set($week)) return '';
+    $h = hours_day($week, $date);
     $text = !$h ? __('Closed today')
           : ($h[1] - $h[0] >= 1440 ? __('Open 24 hours today') : __('Open today :hours', ['hours' => hours_words($h)]));
+    if ($sp) $text .= ' · ' . __(SPECIAL_KINDS[$sp['kind']] ?? 'Special hours');
     return '<p class="court-hours-line' . ($h ? '' : ' is-closed') . '">' . e($text) . '</p>';
 }
 
 // The week's hours for the booking page, today first in bold. '' with none.
 function hours_week_html(array $week, ?string $date = null): string {
     if (!$week) return '';
-    $today = weekday_of($date ?? date('Y-m-d'));
+    $date ??= date('Y-m-d');
+    $today = weekday_of($date);
     $items = '';
-    foreach (weekday_names() as $w => $name) {
+    if (hours_weekly_set($week)) foreach (weekday_names() as $w => $name) {
         $items .= '<li' . ($w === $today ? ' class="is-today"' : '') . '><span>' . e(__($name)) . ($w === $today ? ' · ' . e(__('Today')) : '')
                 . '</span> <span class="nw">' . e(hours_words($week[$w])) . '</span></li>';
     }
-    return '<div class="court-hours"><p class="court-hours-title">' . e(__('Opening hours')) . '</p><ul>' . $items . '</ul>'
+    $special = '';
+    foreach ($week['special'] ?? [] as $sp) {
+        if ($sp['to'] < $date) continue;
+        $now = $sp['from'] <= $date;
+        $special .= '<li' . ($now ? ' class="is-today"' : '') . '><span>' . e(__(SPECIAL_KINDS[$sp['kind']] ?? 'Special hours'))
+                  . ' <span class="nw">' . e(date_range_words($sp['from'], $sp['to'])) . '</span></span> <span class="nw">' . e(hours_words($sp['h'])) . '</span></li>';
+    }
+    if ($items === '' && $special === '') return '';
+    return '<div class="court-hours"><p class="court-hours-title">' . e(__('Opening hours')) . '</p>'
+         . ($items !== '' ? '<ul>' . $items . '</ul>' : '<p class="court-hours-note">' . e(__('Open at any time, except:')) . '</p>')
+         . ($special !== '' ? ($items !== '' ? '<p class="court-hours-title court-hours-sub">' . e(__('Special hours')) . '</p>' : '') . '<ul class="court-hours-special">' . $special . '</ul>' : '')
          . '<p class="court-hours-note">' . e(__('Times after midnight belong to the evening before.')) . '</p></div>';
 }
 
 // The week for the booking form's script: 7 entries of [opens, closes] in
 // minutes, or null on a day off; [] when no hours are set.
+// {"days": [...], "special": [{"from", "to", "h"}]}; days is [] with none set.
 function hours_json(array $week): string {
-    return json_encode($week ? array_values($week) : []);
+    if (!$week) return json_encode(['days' => [], 'special' => []]);
+    $days = [];
+    for ($w = 0; $w < 7; $w++) $days[] = $week[$w] ?? null;
+    return json_encode(['days' => $days, 'special' => array_map(fn($sp) => ['from' => $sp['from'], 'to' => $sp['to'], 'h' => $sp['h']], $week['special'] ?? [])]);
+}
+
+// "1 Mar - 29 Mar 2027" style, in the page's language ("1 Mar 2027" for one day).
+function date_range_words(string $from, string $to): string {
+    $f = new DateTimeImmutable($from); $t = new DateTimeImmutable($to);
+    $one = fn(DateTimeImmutable $d, bool $year) => $d->format('j') . ' ' . __($d->format('M')) . ($year ? ' ' . $d->format('Y') : '');
+    return $from === $to ? $one($f, true) : $one($f, $f->format('Y') !== $t->format('Y')) . ' - ' . $one($t, true);
+}
+
+// ---- special hours (Ramadan, Eid) ----
+
+// Add a period. $f: kind, from, to, closed, opens, closes. '' or why not.
+function special_add(mysqli $conn, int $courtId, array $f): string {
+    $kind = (string)($f['kind'] ?? '');
+    if (!isset(SPECIAL_KINDS[$kind])) return __('Please choose what the special hours are for.');
+    $from = (string)($f['from'] ?? ''); $to = (string)($f['to'] ?? '');
+    if (!valid_date($from) || !valid_date($to)) return __('Please choose the first and last day.');
+    if ($to < $from) return __('The last day can\'t be before the first day.');
+    if ($to < date('Y-m-d')) return __('Those days are over already.');
+    if ((new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days + 1 > SPECIAL_HOURS_MAX_DAYS)
+        return __('Special hours can cover at most :days days at a time.', ['days' => SPECIAL_HOURS_MAX_DAYS]);
+    $closed = !empty($f['closed']) ? 1 : 0;
+    $o = '00:00:00'; $c = '24:00:00';
+    if (!$closed) {
+        $o = (string)($f['opens'] ?? ''); $c = (string)($f['closes'] ?? '');
+        if (!valid_time($o) || !valid_time($c)) return __('Give an opening and a closing time, or tick "Closed".');
+        if (slot_minutes($o) % SLOT_STEP_MINUTES || slot_minutes($c) % SLOT_STEP_MINUTES) return __('Use times on the hour or half hour.');
+        $o = normalize_time($o);
+        $cm = slot_minutes($c) > slot_minutes($o) ? slot_minutes($c) : slot_minutes($c) + 1440;
+        $c = slot_time($cm);
+    }
+    $q = $conn->prepare("SELECT COUNT(*) AS n FROM court_special_hours WHERE court_id = ? AND from_date <= ? AND to_date >= ?");
+    $q->bind_param("iss", $courtId, $to, $from);
+    $q->execute();
+    if ((int)$q->get_result()->fetch_assoc()['n']) return __('These days overlap special hours you have already set. Remove those first.');
+    $i = $conn->prepare("INSERT INTO court_special_hours (court_id, kind, from_date, to_date, is_closed, opens_at, closes_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    $i->bind_param("isssiss", $courtId, $kind, $from, $to, $closed, $o, $c);
+    $i->execute();
+    hours_forget($conn);
+    audit('court.special_hours_set', ['court' => $courtId, 'kind' => $kind, 'from' => $from, 'to' => $to]);
+    return '';
+}
+
+function special_remove(mysqli $conn, int $courtId, int $specialId): bool {
+    $d = $conn->prepare("DELETE FROM court_special_hours WHERE special_id = ? AND court_id = ?");
+    $d->bind_param("ii", $specialId, $courtId);
+    $d->execute();
+    hours_forget($conn);
+    if ($d->affected_rows) audit('court.special_hours_removed', ['court' => $courtId, 'special' => $specialId]);
+    return $d->affected_rows > 0;
 }

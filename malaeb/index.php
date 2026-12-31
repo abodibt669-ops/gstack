@@ -3,8 +3,12 @@
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/includes/opening_frames.php';
 
+reminders_send($conn);      // with no schedule, the home page sends the reminders that are due
+lastminute_alerts($conn);   // and the last-minute alerts (includes/lastminute.php)
+
+$amenCols = amenities_cols($conn);      // fixed column names
 $featured = $conn->query(
-    "SELECT court_id, name, sport_type, location, price_per_hour
+    "SELECT court_id, name, sport_type, location, price_per_hour, {$amenCols}
      FROM courts WHERE status = 'available' AND is_published = 1
      ORDER BY price_per_hour ASC LIMIT 3"
 );
@@ -21,6 +25,7 @@ while ($c = $featured->fetch_assoc()) {
         'location' => $c['location'],
         'price'    => number_format((float)$c['price_per_hour'], 0),
         'hours'    => raw(hours_today_html(court_week($conn, (int)$c['court_id']))),
+        'amenities'=> raw(amenities_badges_html($c)),
         'action'   => raw('<a class="btn btn-dark btn-sm" href="booking.php?court_id='
                           . (int)$c['court_id'] . '">' . e(__('Book')) . '</a>'),
     ])->html;

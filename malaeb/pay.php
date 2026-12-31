@@ -90,7 +90,7 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
         'action'     => 'payment_callback.php?booking_id=' . (int)$b['booking_id'],
         'ref_name'   => 'booking_id',
         'ref_id'     => (int)$b['booking_id'],
-        'policy'     => checkout_policy_html($credit, new DateTimeImmutable($b['booking_date'] . ' ' . $b['start_time'])),
+        'policy'     => checkout_policy_html($credit, new DateTimeImmutable($b['booking_date'] . ' ' . $b['start_time']), 'booking', credit_kind_applied($conn, 'booking', (int)$b['booking_id'])),
         'csrf'       => csrf_field(),
     ]);
     render_page('Checkout', $content);

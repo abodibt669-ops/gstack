@@ -135,3 +135,86 @@ define('TITLE_RELIABLE_GAMES', feature_int('WAGTI_TITLE_RELIABLE_GAMES', 6, 1, 5
 define('TITLE_RELIABLE_DAYS', feature_int('WAGTI_TITLE_RELIABLE_DAYS', 60, 7, 365));
 // «Played the most»: the most games in the district last month, at least this many.
 define('TITLE_ACTIVE_MIN', feature_int('WAGTI_TITLE_ACTIVE_MIN', 4, 1, 50));
+
+// ======================================================================
+//  The ten after the opening hours. Every discount or credit says who pays
+//  for it ('wagti' or the court's 'owner'); the court's price itself never
+//  changes behind its back. Nothing here charges a saved card: every payment
+//  is a checkout the customer goes through.
+// ======================================================================
+
+// Read one of a fixed list of words from the environment.
+function feature_word(string $name, string $default, array $allowed): string {
+    $v = getenv($name);
+    return in_array($v, $allowed, true) ? $v : $default;
+}
+
+// --- special opening hours (Ramadan, Eid) --------------------------------
+// What a run of special hours is for. A fixed list, so the site can name each
+// one in Arabic and English.
+const SPECIAL_KINDS = ['ramadan' => 'Ramadan hours', 'eid_fitr' => 'Eid al-Fitr', 'eid_adha' => 'Eid al-Adha',
+                       'national' => 'National holiday', 'other' => 'Special hours'];
+// The longest run of special hours in one go, in days (Ramadan is 29 or 30).
+define('SPECIAL_HOURS_MAX_DAYS', feature_int('WAGTI_SPECIAL_HOURS_MAX_DAYS', 45, 1, 120));
+
+// --- reminder before the booking ----------------------------------------
+// A text this many hours before the time to whoever booked (and each friend
+// who paid a share). 0 = no reminders. Not sent for a booking made less than
+// this long before its time: they know.
+define('REMINDER_HOURS', feature_int('WAGTI_REMINDER_HOURS', 2, 0, 48));
+
+// --- dust storm --------------------------------------------------------
+// When the owner (or an admin) marks a dust storm, players booked in it can
+// move once for free, even after the usual move deadline, to a time up to
+// this many days after the original date. The move keeps the price paid: if
+// the new time costs more the court carries the difference, if less nothing
+// is refunded (STORM_MOVE_PRICE_GAP_PAID_BY, informational).
+define('STORM_MOVE_DAYS', feature_int('WAGTI_STORM_MOVE_DAYS', 14, 1, 60));
+define('STORM_MOVE_PRICE_GAP_PAID_BY', 'owner');
+
+// --- company packages --------------------------------------------------
+// A company the admin approved books a court every week for its staff and
+// pays one invoice a month (for the month's weeks, issued on the 1st of the
+// next month, paid at a normal checkout).
+define('COMPANY_MAX_WEEKS', feature_int('WAGTI_COMPANY_MAX_WEEKS', 26, 4, 52));
+define('COMPANY_INVOICE_DAYS', feature_int('WAGTI_COMPANY_INVOICE_DAYS', 15, 1, 60));    // days to pay
+// Off the invoice, in percent. 0 = none until the business decides.
+define('COMPANY_DISCOUNT_PERCENT', feature_int('WAGTI_COMPANY_DISCOUNT_PERCENT', 0, 0, 50));
+define('COMPANY_DISCOUNT_PAID_BY', feature_word('WAGTI_COMPANY_DISCOUNT_PAID_BY', 'owner', ['wagti', 'owner']));
+// A week can be called off for free up to this many hours before; later it
+// stays on the invoice.
+define('COMPANY_CANCEL_HOURS', feature_int('WAGTI_COMPANY_CANCEL_HOURS', 24, 1, 168));
+
+// --- coach with the court -------------------------------------------------
+// A coach's fee per hour, in SAR, must be between these.
+define('COACH_FEE_MIN', feature_int('WAGTI_COACH_FEE_MIN', 50, 0, 10000));
+define('COACH_FEE_MAX', feature_int('WAGTI_COACH_FEE_MAX', 400, 1, 10000));
+
+// --- invite a friend ------------------------------------------------------
+// When a friend who signed up with your link has played their first paid
+// booking (its time has passed, not cancelled), both of you get this much
+// off a booking, usable for REFERRAL_CREDIT_DAYS. At most REFERRAL_MAX_PERCENT
+// of one booking's price; at most REFERRAL_MAX_FRIENDS friends credited per
+// person. Paid for by REFERRAL_PAID_BY: the court is paid its full price.
+define('REFERRAL_CREDIT_SAR', feature_int('WAGTI_REFERRAL_CREDIT_SAR', 10, 0, 500));
+define('REFERRAL_CREDIT_DAYS', feature_int('WAGTI_REFERRAL_CREDIT_DAYS', 90, 7, 3650));
+define('REFERRAL_MAX_PERCENT', feature_int('WAGTI_REFERRAL_MAX_PERCENT', 50, 1, 100));
+define('REFERRAL_MAX_FRIENDS', feature_int('WAGTI_REFERRAL_MAX_FRIENDS', 10, 1, 1000));
+define('REFERRAL_PAID_BY', feature_word('WAGTI_REFERRAL_PAID_BY', 'wagti', ['wagti', 'owner']));
+
+// --- last-minute discount -------------------------------------------------
+// On a court whose owner switched it on: a free time that starts within
+// LAST_MINUTE_MINUTES costs LAST_MINUTE_PERCENT less, booked by one person
+// for that time. Paid for by LAST_MINUTE_PAID_BY (the owner, who opts in).
+define('LAST_MINUTE_MINUTES', feature_int('WAGTI_LAST_MINUTE_MINUTES', 60, 15, 240));
+define('LAST_MINUTE_PERCENT', feature_int('WAGTI_LAST_MINUTE_PERCENT', 10, 1, 50));
+define('LAST_MINUTE_PAID_BY', feature_word('WAGTI_LAST_MINUTE_PAID_BY', 'owner', ['wagti', 'owner']));
+// Nearby players who asked for these alerts get a text: at most this many
+// per free time, and each player at most LAST_MINUTE_ALERTS_PER_DAY a day.
+define('LAST_MINUTE_ALERT_MAX', feature_int('WAGTI_LAST_MINUTE_ALERT_MAX', 10, 0, 100));
+define('LAST_MINUTE_ALERTS_PER_DAY', feature_int('WAGTI_LAST_MINUTE_ALERTS_PER_DAY', 1, 1, 10));
+
+// --- prices by time of day -------------------------------------------------
+// A price for some hours (cheaper afternoons, dearer evenings) can be at most
+// this many times the court's own price per hour.
+define('PRICE_RULE_MAX_TIMES', feature_int('WAGTI_PRICE_RULE_MAX_TIMES', 3, 2, 10));

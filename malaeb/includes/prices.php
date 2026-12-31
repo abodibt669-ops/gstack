@@ -33,15 +33,17 @@ function price_for_slot(float $base, array $rules, string $date, string $start, 
         $day = PRICE_DAYS[($first + intdiv($m, 1440)) % 7];
         $eve = PRICE_DAYS[($first + intdiv($m, 1440) + 6) % 7];
         $mm  = $m % 1440;
-        $rate = $base;
+        // A rule's price replaces the court's price in its hours, cheaper or
+        // dearer; where two rules overlap the cheaper one wins.
+        $best = null;
         foreach ($rules as $r) {
             $on = explode(',', $r['days']); $a = slot_minutes($r['start_time']); $z = slot_minutes($r['end_time']);
             if ((in_array($day, $on, true) && $a <= $mm && $mm + 30 <= $z)
                 || (in_array($eve, $on, true) && $a <= $mm + 1440 && $mm + 1470 <= $z)) {
-                $rate = min($rate, (float)$r['price_per_hour']);
+                $best = min($best ?? PHP_FLOAT_MAX, (float)$r['price_per_hour']);
             }
         }
-        $total += $rate / 2;
+        $total += ($best ?? $base) / 2;
     }
     return round($total, 2);
 }
@@ -66,13 +68,18 @@ function price_days_label(string $days): string {
     return implode(' · ', array_map(fn($d) => __(PRICE_DAY_NAMES[$d]), array_values(array_intersect(PRICE_DAYS, $set))));
 }
 
-// The list of cheaper hours shown on the booking page.
-function price_rules_html(array $rules): string {
+// The prices by time of day shown on the booking page, each marked cheaper
+// or dearer than the court's own price ($base).
+function price_rules_html(array $rules, float $base = 0): string {
     if (!$rules) return '';
     $items = '';
     foreach ($rules as $r) {
-        $items .= '<li><span>' . e(price_days_label($r['days'])) . ' · <span class="nw">' . e(time_range($r['start_time'], $r['end_time'])) . '</span></span> <strong>'
-                . e(number_format((float)$r['price_per_hour'], 0)) . ' ' . e(__('SAR/hr')) . '</strong></li>';
+        $p = (float)$r['price_per_hour'];
+        $tag = $base <= 0 ? '' : ($p < $base ? '<span class="price-tag price-tag-low">' . e(__('Cheaper')) . '</span>'
+                                             : ($p > $base ? '<span class="price-tag price-tag-high">' . e(__('Dearer')) . '</span>' : ''));
+        $items .= '<li><span>' . e(price_days_label($r['days'])) . ' · <span class="nw">' . e(time_range($r['start_time'], $r['end_time'])) . '</span>' . $tag . '</span> <strong>'
+                . e(number_format($p, 0)) . ' ' . e(__('SAR/hr')) . '</strong></li>';
     }
-    return '<div class="price-rules"><p class="price-rules-title">' . e(__('Cheaper hours')) . '</p><ul>' . $items . '</ul></div>';
+    return '<div class="price-rules"><p class="price-rules-title">' . e(__('Prices by time of day')) . '</p><ul>' . $items . '</ul>'
+         . ($base > 0 ? '<p class="court-hours-note">' . e(__('Other hours: :price SAR/hr.', ['price' => number_format($base, 0)])) . '</p>' : '') . '</div>';
 }

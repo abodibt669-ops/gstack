@@ -1,5 +1,6 @@
 <?php
-// owner/prices.php — cheaper prices for quiet hours on one court
+// owner/prices.php — prices by time of day on one court: cheaper quiet hours,
+// dearer evenings
 // (includes/prices.php). Only the court's owner (or an admin) gets here:
 // ownedCourt() answers the same "not found" for anyone else.
 require_once __DIR__ . '/../bootstrap.php';
@@ -37,9 +38,10 @@ if (isPost()) {
     } elseif (normalize_time($f['end']) === normalize_time($f['start'])) {
         // An end before the start runs past midnight (22:00 to 02:00).
         $error = __('End time must be after start time.');
-    } elseif (!is_numeric($f['price']) || (float)$f['price'] <= 0 || (float)$f['price'] >= (float)$court['price_per_hour']) {
-        $error = __('The quiet-hours price must be more than 0 and less than the court\'s price (:price SAR).',
-                    ['price' => number_format((float)$court['price_per_hour'], 0)]);
+    } elseif (!is_numeric($f['price']) || (float)$f['price'] <= 0 || abs((float)$f['price'] - (float)$court['price_per_hour']) < 0.005
+              || (float)$f['price'] > PRICE_RULE_MAX_TIMES * (float)$court['price_per_hour']) {
+        $error = __('The price for these hours must be more than 0, not the court\'s own price (:price SAR), and at most :times times it.',
+                    ['price' => number_format((float)$court['price_per_hour'], 0), 'times' => PRICE_RULE_MAX_TIMES]);
     } else {
         $days = implode(',', $f['days']);
         $s = normalize_time($f['start']); $e2 = slot_end($s, $f['end']); $p = round((float)$f['price'], 2);
@@ -47,7 +49,7 @@ if (isPost()) {
         $ins->bind_param("isssd", $courtId, $days, $s, $e2, $p);
         $ins->execute();
         audit('owner.price_added', ['court' => $courtId, 'days' => $days, 'from' => $s, 'to' => $e2, 'price' => $p]);
-        flash('success', __('Cheaper hours saved. New bookings in those hours get this price.'));
+        flash('success', __('Price saved. New bookings in those hours get this price; bookings already made keep theirs.'));
         redirect($self);
     }
 }
@@ -62,7 +64,7 @@ foreach (court_price_rules($conn, $courtId) as $r) {
                                __('Remove'), 'btn btn-danger btn-sm', __('Remove this price?')),
     ])->html;
 }
-if ($rows === '') $rows = '<tr><td colspan="4" class="muted">' . e(__('No cheaper hours yet: every hour costs the court\'s price.')) . '</td></tr>';
+if ($rows === '') $rows = '<tr><td colspan="4" class="muted">' . e(__('No prices by time of day yet: every hour costs the court\'s price.')) . '</td></tr>';
 
 $boxes = '';
 foreach (PRICE_DAYS as $d) {
@@ -70,7 +72,7 @@ foreach (PRICE_DAYS as $d) {
             . (in_array($d, $f['days'], true) ? ' checked' : '') . '> ' . e(__(PRICE_DAY_NAMES[$d])) . '</label>';
 }
 
-render_page('Cheaper hours', view('owner/prices.html', [
+render_page('Prices by time of day', view('owner/prices.html', [
     'alerts'   => raw(take_flash()->html . ($error ? alert_error($error)->html : '')),
     'court'    => $court['name'],
     'base'     => number_format((float)$court['price_per_hour'], 0),

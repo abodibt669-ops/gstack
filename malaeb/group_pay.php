@@ -97,7 +97,7 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
         'action'   => 'group_callback.php?share=' . $shareId,
         'ref_name' => 'share',
         'ref_id'   => $shareId,
-        'policy'   => checkout_policy_html($credit, new DateTimeImmutable($g['booking_date'] . ' ' . $g['start_time']), 'group'),
+        'policy'   => checkout_policy_html($credit, new DateTimeImmutable($g['booking_date'] . ' ' . $g['start_time']), 'group', credit_kind_applied($conn, 'share', $shareId)),
         'csrf'     => csrf_field(),
     ]));
     return;

@@ -129,5 +129,6 @@ try {
 
 credit_use($conn, 'booking', $bookingId);
 refund_rebooked($conn, $bookingId);
+coach_tell_booked($conn, $bookingId);      // a coach booked with it (includes/coaches.php)
 flash('success', __('Payment confirmed — your court is booked. See you on the pitch!'));
 redirect('my_bookings.php');

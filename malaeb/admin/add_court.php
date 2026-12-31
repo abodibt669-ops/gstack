@@ -37,6 +37,7 @@ if (isPost()) {
         $stmt->bind_param("sssds", $name, $sport, $loc, $priceValue, $stat);
         $stmt->execute();
         audit('admin.court_added', ['court' => (int)$stmt->insert_id, 'price' => $priceValue]);
+        amenities_save($conn, (int)$stmt->insert_id, amenities_from_post($_POST));
 
         flash('success', __("Court added."));
         redirect('dashboard.php');
@@ -62,6 +63,7 @@ $content = view('admin/add_court.html', [
     'price'          => $price,
     'sport_options'  => raw($sportOptions),
     'status_options' => raw($statusOptions),
+    'amenities'      => raw(amenities_field_html($conn, isPost() ? amenities_from_post($_POST) : ['covered' => 0, 'ac' => 0])),
     'csrf'           => csrf_field(),
 ]);
 

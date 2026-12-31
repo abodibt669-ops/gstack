@@ -1,0 +1,18 @@
+<section class="section container">
+  <div class="card form-card">
+    <h1>{{t:Invite a friend}}</h1>
+    <p class="muted">{{how}}</p>
+    <label for="inviteLink">{{t:Your invite link}}</label>
+    <input type="text" id="inviteLink" value="{{link}}" readonly dir="ltr">
+    <div class="form-actions">
+      <a class="btn btn-primary" href="{{share}}" target="_blank" rel="noopener">{{t:Send on WhatsApp}}</a>
+      <button class="btn btn-dark btn-sm" type="button" data-copy="inviteLink" data-copied="{{t:Copied}}">{{t:Copy the link}}</button>
+    </div>
+    <p class="form-hint form-hint-start">{{rules}}</p>
+    <div class="stats invite-stats">
+      <div class="stat"><span class="num">{{joined}}</span><span class="lbl">{{t:Friends who joined}}</span></div>
+      <div class="stat"><span class="num">{{played}}</span><span class="lbl">{{t:Played their first game}}</span></div>
+      <div class="stat"><span class="num">{{credit}}</span><span class="lbl">{{t:Your credit (SAR)}}</span></div>
+    </div>
+  </div>
+</section>

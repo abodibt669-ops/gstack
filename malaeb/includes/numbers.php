@@ -57,7 +57,9 @@ function numbers_courts(mysqli $conn, int $ownerId): array {
 
 // Confirmed bookings on one court between two dates (inclusive).
 function numbers_bookings(mysqli $conn, int $courtId, string $from, string $to): array {
-    $s = $conn->prepare("SELECT booking_id, booking_date, start_time, end_time, total_price FROM bookings
+    // The last-minute price's cut (migration 029), when Wagti carries it: the court is owed it.
+    $lmCol = function_exists('lastminute_ready') && lastminute_ready($conn) ? 'last_minute_off' : '0 AS last_minute_off';   // one of two fixed strings
+    $s = $conn->prepare("SELECT booking_id, booking_date, start_time, end_time, total_price, {$lmCol} FROM bookings
                          WHERE court_id = ? AND status = 'confirmed' AND booking_date BETWEEN ? AND ?");
     $s->bind_param("iss", $courtId, $from, $to);
     $s->execute();
@@ -68,14 +70,17 @@ function numbers_hours(array $bookings): float {
     return array_sum(array_map(fn($b) => slot_hours(substr($b['start_time'], 0, 5), substr($b['end_time'], 0, 5)), $bookings));
 }
 
-// Income from these bookings: [court time, extras], in halalas.
+// Income from these bookings: [court time, extras], in halalas. A coach's fee
+// (includes/coaches.php) is the coach's, not the court's: left out.
 function numbers_income(mysqli $conn, array $bookings): array {
-    $all = 0; $extras = 0;
+    $all = 0; $extras = 0; $coach = 0;
     foreach ($bookings as $b) {
         $all += payment_amount_halalas($b['total_price']);
+        if (LAST_MINUTE_PAID_BY === 'wagti' && !empty($b['last_minute_off'])) $all += payment_amount_halalas($b['last_minute_off']);
         if (extras_ready($conn)) $extras += booking_extras_halalas($conn, (int)$b['booking_id']);
+        if (($c = coach_for_booking($conn, (int)$b['booking_id'])) !== null) $coach += payment_amount_halalas($c['fee']);
     }
-    return [$all - $extras, $extras];
+    return [$all - $extras - $coach, $extras];
 }
 
 // How often each weekday's half hours were booked in these bookings. After

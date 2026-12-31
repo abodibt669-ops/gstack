@@ -4,10 +4,12 @@
   <td data-label="{{t:Location}}">{{location}}</td>
   <td data-label="{{t:Price/hr}}">{{price}} {{t:SAR}}</td>
   <td class="row-actions cell-actions" data-label="{{t:Actions}}">
+    <a class="btn btn-primary btn-sm" href="manual.php?id={{court_id}}">{{t:Add a booking}}</a>
     <a class="btn btn-dark btn-sm" href="edit_court.php?id={{court_id}}">{{t:Edit}}</a>
-    <a class="btn btn-outline btn-sm" href="prices.php?id={{court_id}}">{{t:Cheaper hours}}</a>
+    <a class="btn btn-outline btn-sm" href="prices.php?id={{court_id}}">{{t:Prices by time}}</a>
     <a class="btn btn-outline btn-sm" href="extras.php?id={{court_id}}">{{t:Extras}}</a>
     <a class="btn btn-outline btn-sm" href="hours.php?id={{court_id}}">{{t:Opening hours}}</a>
     <a class="btn btn-outline btn-sm" href="closures.php?id={{court_id}}">{{t:Close hours}}</a>
+    {{deal_button}}
   </td>
 </tr>

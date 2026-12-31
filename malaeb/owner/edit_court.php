@@ -54,6 +54,7 @@ if (isPost()) {
         }
         $stmt->execute();
         audit('owner.court_updated', ['court' => $courtId, 'price' => $priceValue, 'status' => $stat]);
+        amenities_save($conn, $courtId, amenities_from_post($_POST));
 
         flash('success', __("Court updated."));
         redirect('dashboard.php');
@@ -80,6 +81,7 @@ $content = view('owner/court_form.html', [
     'price'          => $price,
     'sport_options'  => raw($sportOptions),
     'status_options' => raw($statusOptions),
+    'amenities'      => raw(amenities_field_html($conn, isPost() ? amenities_from_post($_POST) : amenities_of($conn, (int)$court['court_id']))),
     'csrf'           => csrf_field(),
 ]);
 

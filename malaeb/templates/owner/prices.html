@@ -1,6 +1,6 @@
 <section class="section container">
-  <h1 class="section-title section-title-sm"><bdi>{{court}}</bdi> · {{t:Cheaper hours}}</h1>
-  <p class="muted">{{t:Make quiet hours cheaper to fill them. Every other hour costs the court's price:}} <strong>{{base}} {{t:SAR/hr}}</strong>.</p>
+  <h1 class="section-title section-title-sm"><bdi>{{court}}</bdi> · {{t:Prices by time of day}}</h1>
+  <p class="muted">{{t:Set a different price for some hours: cheaper quiet afternoons to fill them, dearer evenings when everyone wants to play. Every other hour costs the court's price:}} <strong>{{base}} {{t:SAR/hr}}</strong>.</p>
   {{alerts}}
   <div class="table-wrap">
     <table>
@@ -9,7 +9,7 @@
     </table>
   </div>
   <div class="card form-card section-gap">
-    <h2>{{t:Add cheaper hours}}</h2>
+    <h2>{{t:Add a price for some hours}}</h2>
     <form method="POST" action="prices.php?id={{court_id}}">
       {{csrf}}
       <input type="hidden" name="court_id" value="{{court_id}}">

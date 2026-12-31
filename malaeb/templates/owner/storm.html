@@ -1,0 +1,26 @@
+<section class="section container">
+  <h1 class="section-title section-title-sm">{{t:Dust storm}}</h1>
+  <p class="muted">{{intro}}</p>
+  {{alerts}}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Date}}</th><th>{{t:Time}}</th><th>{{t:Court}}</th><th>{{t:Actions}}</th></tr></thead>
+      <tbody>{{rows}}</tbody>
+    </table>
+  </div>
+  <div class="card form-card section-gap">
+    <h2>{{t:Mark a dust storm}}</h2>
+    <form method="POST" action="storm.php">
+      {{csrf}}
+      <fieldset class="choice-row storm-courts"><legend>{{t:Courts}}</legend>{{boxes}}</fieldset>
+      <label for="storm_date">{{t:Date}}</label>
+      <input type="date" id="storm_date" name="storm_date" min="{{min_date}}" max="{{max_date}}" value="{{f_date}}" required>
+      <label for="start_time">{{t:From}}</label>
+      <input type="time" id="start_time" name="start_time" step="1800" value="{{f_start}}" required>
+      <label for="end_time">{{t:To}}</label>
+      <input type="time" id="end_time" name="end_time" step="1800" value="{{f_end}}" required>
+      <p class="form-hint form-hint-start">{{t:The same time in both marks the whole day. A "to" before the "from" runs past midnight.}}</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Mark the storm}}</button></div>
+    </form>
+  </div>
+</section>

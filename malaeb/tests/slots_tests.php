@@ -155,8 +155,35 @@ check('why a time is refused, with that day\'s hours', ['On Sunday this court is
       'This court is closed on Friday. Please choose another day.'], [hours_message($week, '2027-01-03'), hours_message($week, '2027-01-01')]);
 check('the court card: today\'s hours, or closed today', [true, true],
       [str_contains(hours_today_html($week, '2027-01-03'), 'Open today'), str_contains(hours_today_html($week, '2027-01-01'), 'Closed today')]);
-check('no hours set: the card and the booking page show none', ['', '', '[]'], [hours_today_html([]), hours_week_html([]), hours_json([])]);
-check('the week for the form\'s script, Sunday first, null on a day off', '[[960,1620],[960,1620],[960,1620],[960,1620],[960,1620],null,[780,1620]]', hours_json($week));
+check('no hours set: the card and the booking page show none', ['', '', '{"days":[],"special":[]}'], [hours_today_html([]), hours_week_html([]), hours_json([])]);
+check('the week for the form\'s script, Sunday first, null on a day off', '{"days":[[960,1620],[960,1620],[960,1620],[960,1620],[960,1620],null,[780,1620]],"special":[]}', hours_json($week));
+
+echo "\nSpecial hours (Ramadan, Eid) on top of the week\n";
+// The same week, with Ramadan evenings 9 PM to 3 AM from Sunday 3 to Tuesday 5
+// January 2027, and Eid closed on Wednesday 6.
+$ram = $week + ['special' => [['id' => 1, 'kind' => 'ramadan', 'from' => '2027-01-03', 'to' => '2027-01-05', 'h' => [1260, 1620]],
+                              ['id' => 2, 'kind' => 'eid_fitr', 'from' => '2027-01-06', 'to' => '2027-01-06', 'h' => null]]];
+check('in Ramadan the weekly 5 PM is refused, 9 PM is fine', [false, true],
+      [hours_allow($ram, '2027-01-03', '17:00', '18:00'), hours_allow($ram, '2027-01-03', '21:00', '23:00')]);
+check('the day before Ramadan keeps the weekly hours', true, hours_allow($ram, '2027-01-02', '17:00', '18:00'));
+check('Eid closed: nothing that day, but 1 AM after the last Ramadan evening is fine', [false, true],
+      [hours_allow($ram, '2027-01-06', '17:00', '18:00'), hours_allow($ram, '2027-01-06', '01:00', '02:00')]);
+check('after Eid the week is back', true, hours_allow($ram, '2027-01-07', '17:00', '18:00'));
+check('the refusal names the special hours', ['On ' . ltr_isolate('2027-01-04') . ' (Ramadan hours) this court is open ' . ltr_isolate('21:00 - 03:00') . '. Please choose a time inside those hours.',
+      'This court is closed on ' . ltr_isolate('2027-01-06') . ' (Eid al-Fitr). Please choose another day.'],
+      [hours_message($ram, '2027-01-04'), hours_message($ram, '2027-01-06')]);
+check('the court card says it is Ramadan hours', true, str_contains(hours_today_html($ram, '2027-01-04'), 'Ramadan hours'));
+$closedR = hours_closed_spans($ram, new DateTimeImmutable('2027-01-03 10:00'), 3);
+check('the nearest free hour on the first Ramadan day is 9 PM', $at('2027-01-03 21:00'),
+      first_free_start($at('2027-01-03 10:00'), $at('2027-01-10 00:00'), 60, $closedR));
+$only = array_fill(0, 7, [0, 1440]) + ['weekly' => false, 'special' => [$ram['special'][1]]];
+check('special hours alone: open any time except Eid', [true, false, false],
+      [hours_allow($only, '2027-01-05', '10:00', '11:00'), hours_allow($only, '2027-01-06', '10:00', '11:00'), hours_weekly_set($only)]);
+check('special hours alone: no card line on an ordinary day', '', hours_today_html($only, '2027-01-05'));
+check('the form\'s script gets the special runs', '{"from":"2027-01-03","to":"2027-01-05","h":[1260,1620]}',
+      json_encode(json_decode(hours_json($ram), true)['special'][0]));
+check('dates as people read them', ['3 Jan - 5 Jan 2027', '6 Jan 2027', '28 Dec 2026 - 2 Jan 2027'],
+      [date_range_words('2027-01-03', '2027-01-05'), date_range_words('2027-01-06', '2027-01-06'), date_range_words('2026-12-28', '2027-01-02')]);
 
 echo "\n----------------------------------------------\n";
 echo "{$passed} passed, {$failed} failed\n";

@@ -49,18 +49,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const nextDay = document.getElementById("endsNextDay");
 
     // The court's opening hours, as the server tests them (hours_allow() in
-    // includes/slots.php): 7 days from Sunday, each [opens, closes] in minutes
-    // (closes past 1440 after midnight) or null on a day off; [] when none are set.
-    let week = [];
-    try { week = JSON.parse(bookingForm.dataset.hours || "[]"); } catch (err) { week = []; }
+    // includes/slots.php): days, 7 from Sunday, each [opens, closes] in minutes
+    // (closes past 1440 after midnight) or null on a day off, [] when none are
+    // set; special, runs of dates {from, to, h} that replace the week's day.
+    let week = { days: [], special: [] };
+    try { week = Object.assign(week, JSON.parse(bookingForm.dataset.hours || "{}")); } catch (err) { /* keep none */ }
+    const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const dayHours = (d) => {
+      const s = ymd(d);
+      const sp = week.special.find((x) => x.from <= s && s <= x.to);
+      return sp ? sp.h : (week.days.length ? week.days[d.getDay()] : [0, 1440]);
+    };
     const outside = document.getElementById("outsideHours");
     function updateHours() {
       if (!outside) return;
       const a = startInput.value ? minutes(startInput.value) : NaN;
-      if (!week.length || !dateInput || !dateInput.value || !endInput.value || isNaN(a) || minutes(endInput.value) === a) { outside.hidden = true; return; }
-      const w = new Date(dateInput.value + "T12:00:00").getDay();
+      if ((!week.days.length && !week.special.length) || !dateInput || !dateInput.value || !endInput.value || isNaN(a) || minutes(endInput.value) === a) { outside.hidden = true; return; }
       const spans = [];
-      [-1, 0, 1].forEach((k) => { const h = week[(w + k + 7) % 7]; if (h) spans.push([h[0] + 1440 * k, h[1] + 1440 * k]); });
+      [-1, 0, 1].forEach((k) => {
+        const d = new Date(dateInput.value + "T12:00:00"); d.setDate(d.getDate() + k);
+        const h = dayHours(d); if (h) spans.push([h[0] + 1440 * k, h[1] + 1440 * k]);
+      });
       spans.sort((x, y) => x[0] - y[0]);
       const joined = [];
       spans.forEach(([s, e]) => { const l = joined[joined.length - 1]; if (l && s <= l[1]) l[1] = Math.max(l[1], e); else joined.push([s, e]); });
@@ -86,19 +95,34 @@ document.addEventListener("DOMContentLoaded", () => {
         total = 0;
         for (let m = minutes(startInput.value); m < endMinutes(); m += 30) {
           const w = (first + Math.floor(m / 1440)) % 7, mm = m % 1440;
-          let r = rate;
+          // A rule's price replaces the court's, cheaper or dearer; the cheaper of two overlapping rules wins.
+          let best = null;
           rules.forEach((x) => {
             const on = x.d.split(","), a = minutes(x.s), z = minutes(x.e);
-            if ((on.includes(DAYS[w]) && a <= mm && mm + 30 <= z) || (on.includes(DAYS[(w + 6) % 7]) && a <= mm + 1440 && mm + 1470 <= z)) r = Math.min(r, x.p);
+            if ((on.includes(DAYS[w]) && a <= mm && mm + 30 <= z) || (on.includes(DAYS[(w + 6) % 7]) && a <= mm + 1440 && mm + 1470 <= z)) best = best === null ? x.p : Math.min(best, x.p);
           });
-          total += r / 2;
+          total += (best === null ? rate : best) / 2;
         }
+      }
+      // Last-minute price (includes/lastminute.php): one person, one date, an
+      // hour starting within the court's window. The server checks it again.
+      const lm = JSON.parse(bookingForm.dataset.lm || "null");
+      const w1 = weeksSel ? parseInt(weeksSel.value, 10) || 1 : 1;
+      if (lm && n === 1 && w1 === 1 && dateInput && dateInput.value && hours > 0) {
+        // The court's own clock (Riyadh), whatever the phone's time zone is.
+        const [y, mo, dd] = dateInput.value.split("-").map(Number);
+        const slotMs = Date.UTC(y, mo - 1, dd) + minutes(startInput.value) * 60000 - (lm.tz || 0) * 1000;
+        const away = (slotMs - lm.now - performance.now()) / 60000;
+        if (away > 0 && away <= lm.mins) total = Math.round(total * (100 - lm.pct)) / 100;
       }
       // Extras picked (rackets, balls, water) are part of each week's price.
       bookingForm.querySelectorAll("[data-extra-price]").forEach((x) => {
         const q = Math.max(0, Math.min(parseInt(x.max, 10) || 0, parseInt(x.value, 10) || 0));
         total += q * (parseFloat(x.dataset.extraPrice) || 0);
       });
+      // A coach booked with the court: their fee per hour (includes/coaches.php).
+      const coachSel = bookingForm.querySelector("[data-coach]");
+      if (coachSel && coachSel.selectedOptions[0]) total += hours * (parseFloat(coachSel.selectedOptions[0].dataset.fee) || 0);
       const w = weeksSel ? parseInt(weeksSel.value, 10) || 1 : 1;
       priceBox.textContent = hours <= 0 ? "--"
         : total.toFixed(2) + TXT.sar + (w > 1 ? " × " + w : "") + (n > 1 ? " · " + (Math.floor(total * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
@@ -107,6 +131,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (dateInput) dateInput.addEventListener("change", updatePrice);
     if (weeksSel) weeksSel.addEventListener("change", updatePrice);
     bookingForm.querySelectorAll("[data-extra-price]").forEach((x) => x.addEventListener("input", updatePrice));
+    bookingForm.querySelectorAll("[data-coach]").forEach((x) => x.addEventListener("change", updatePrice));
 
     // "input" as well as "change", so the total keeps up while someone is still
     // typing or holding down an arrow key.

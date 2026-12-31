@@ -1,0 +1,19 @@
+<section class="section container">
+  <div class="card form-card">
+    <h1>{{t:Company packages}}</h1>
+    <p class="muted">{{how}}</p>
+    {{alerts}}
+    <form method="POST" action="company.php">
+      {{csrf}}
+      <input type="hidden" name="action" value="apply">
+      <label for="company_name">{{t:Company name}}</label>
+      <input type="text" id="company_name" name="company_name" maxlength="120" value="{{f_name}}" required>
+      <label for="cr_number">{{t:Commercial registration number}}</label>
+      <input type="text" id="cr_number" name="cr_number" maxlength="10" pattern="[0-9]{10}" inputmode="numeric" dir="ltr" value="{{f_cr}}" required>
+      <label for="contact_phone">{{t:Contact mobile}}</label>
+      <input type="tel" id="contact_phone" name="contact_phone" maxlength="10" pattern="05[0-9]{8}" inputmode="numeric" dir="ltr" placeholder="05XXXXXXXX" value="{{f_phone}}" required>
+      <p class="form-hint form-hint-start">{{t:Wagti checks the company before it can book. Invoices and news go to this number.}}</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Send for approval}}</button></div>
+    </form>
+  </div>
+</section>

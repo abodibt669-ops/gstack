@@ -26,12 +26,12 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
     // organiser while the friends are still paying.
     $stmt = $conn->prepare($groups
         ? "UPDATE bookings SET status = 'cancelled', hold_until = NULL
-           WHERE booking_id = ? AND user_id = ?
+           WHERE booking_id = ? AND user_id = ? AND COALESCE(payment_id, '') NOT IN ('outside', 'invoice')
              AND (status = 'confirmed'
                   OR (status = 'pending' AND booking_id IN (SELECT booking_id FROM booking_groups)))
              AND TIMESTAMP(booking_date, start_time) > NOW()"
         : "UPDATE bookings SET status = 'cancelled'
-           WHERE booking_id = ? AND user_id = ? AND status = 'confirmed'
+           WHERE booking_id = ? AND user_id = ? AND status = 'confirmed' AND COALESCE(payment_id, '') NOT IN ('outside', 'invoice')
              AND TIMESTAMP(booking_date, start_time) > NOW()");
     $stmt->bind_param("ii", $bid, $me);
     $stmt->execute();
@@ -110,12 +110,14 @@ if ($groups) {
     waitlist_sweep($conn);
 }
 refunds_settle($conn);               // late cancels whose time has passed
+reminders_send($conn);               // the text REMINDER_HOURS before the time
+referrals_settle($conn);             // a friend's first game played: credit both
 $cards = players_ready($conn);
 if ($cards) points_award_matches($conn);
 
 // Their own bookings, plus group bookings they paid a share of.
 $stmt = $conn->prepare($groups
-    ? "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.hold_until,
+    ? "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.hold_until, b.payment_id,
               b.court_id, " . series_col('b') . " AS series_id, " . moves_col('b') . " AS moves_used,
               b.user_id = ? AS mine,
               TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
@@ -125,15 +127,15 @@ $stmt = $conn->prepare($groups
               (SELECT COALESCE(SUM(s.amount_halalas), 0) FROM group_shares s WHERE s.group_id = g.group_id AND s.user_id = ? AND s.status = 'paid') AS my_paid
        FROM bookings b JOIN courts c ON c.court_id = b.court_id
        LEFT JOIN booking_groups g ON g.booking_id = b.booking_id
-       WHERE b.user_id = ?
+       WHERE (b.user_id = ? AND " . not_outside_sql('b') . ")
           OR g.group_id IN (SELECT group_id FROM group_shares WHERE user_id = ? AND status = 'paid')
        ORDER BY b.booking_date DESC, b.start_time"
-    : "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status,
+    : "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_price, b.status, b.payment_id,
               NULL AS hold_until, b.court_id, " . series_col('b') . " AS series_id, " . moves_col('b') . " AS moves_used, 1 AS mine,
               TIMESTAMP(b.booking_date, b.start_time) <= NOW() AS started,
               c.name AS court_name, c.sport_type, NULL AS token, NULL AS players, 0 AS paid_places, 0 AS my_paid
        FROM bookings b JOIN courts c ON c.court_id = b.court_id
-       WHERE b.user_id = ? ORDER BY b.booking_date DESC, b.start_time");
+       WHERE b.user_id = ? AND " . not_outside_sql('b') . " ORDER BY b.booking_date DESC, b.start_time");
 $groups ? $stmt->bind_param("iiii", $me, $me, $me, $me) : $stmt->bind_param("i", $me);
 $stmt->execute();
 $bookings = $stmt->get_result();
@@ -174,7 +176,11 @@ $cancelButton = function (array $b, bool $group = false, bool $collecting = fals
 };
 // One free move, until MOVE_UNTIL_HOURS before the time (before migration 011:
 // moving as before).
-$moveButton = function (array $b) use ($refunds): string {
+$moveButton = function (array $b) use ($refunds, $conn): string {
+    // A dust storm marked on this time: a free move that keeps the usual one (includes/storms.php).
+    if (storm_move_ok($conn, $b)) {
+        return '<a class="btn btn-primary btn-sm" href="edit_booking.php?id=' . (int)$b['booking_id'] . '">' . e(__('Move for free (dust storm)')) . '</a>';
+    }
     if ($refunds && !can_move((int)$b['moves_used'], new DateTimeImmutable(), new DateTimeImmutable($b['booking_date'] . ' ' . $b['start_time']))) return '';
     return '<a class="btn btn-dark btn-sm" href="edit_booking.php?id=' . (int)$b['booking_id'] . '">'
          . e($refunds ? __('Move (free, once)') : __('Edit')) . '</a>';
@@ -241,8 +247,10 @@ if ($bookings->num_rows === 0) {
         $rows .= view('partials/booking_row.html', [
             'court_name'   => $b['court_name'],
             'sport'        => $sport,
-            'extras'       => raw(($xl = extras_label(booking_extras($conn, (int)$b['booking_id']))) !== ''
-                                  ? '<span class="extras-line">' . e(__('Extras: :list', ['list' => $xl])) . '</span>' : ''),
+            'extras'       => raw((($xl = extras_label(booking_extras($conn, (int)$b['booking_id']))) !== ''
+                                  ? '<span class="extras-line">' . e(__('Extras: :list', ['list' => $xl])) . '</span>' : '')
+                                  . coach_line_html($conn, (int)$b['booking_id'])
+                                  . ($status === 'confirmed' ? starts_soon_html($b['booking_date'], $b['start_time']) : '')),
             'date'         => $b['booking_date'],
             'time'         => time_range($b['start_time'], $b['end_time']),
             'total'        => $isGroup && !$mine
@@ -277,11 +285,19 @@ $waitlist = $waits !== '' ? view('my_bookings_waitlist.html', ['rows' => raw($wa
 
 $pts = $cards ? points_balance($conn, $me) : 0;
 [$credits, $creditUntil] = credits_waiting($conn, $me);
+$friendCredit = referrals_ready($conn) ? referral_credit_waiting($conn, $me) : 0;     // includes/referrals.php
+if ($friendCredit) $credits = max(0, $credits - referral_credits_count($conn, $me));
 $content = view('my_bookings.html', [
     'points'   => raw(($cards ? '<p class="points-line"><a href="player.php">' . e(__('Your points: :points', ['points' => $pts])) . '</a> · '
                       . e(__('worth :sar SAR off your own share of a group booking', ['sar' => halalas_label($pts * POINT_VALUE_HALALAS)])) . '</p>' : '')
                   . ($credits ? '<p class="points-line credit-line">' . e(__(':pct% off your next booking, until :date, because the court cancelled one of yours. It comes off at the checkout.',
-                                                                         ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'date' => ltr_isolate($creditUntil)])) . '</p>' : '')),
+                                                                         ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'date' => ltr_isolate($creditUntil)])) . '</p>' : '')
+                  . ($friendCredit ? '<p class="points-line credit-line"><a href="invite.php">' . e(__(':sar SAR off a booking from inviting a friend. It comes off at the checkout.', ['sar' => halalas_label($friendCredit)])) . '</a></p>' : '')
+                  // Last-minute alerts on or off (includes/lastminute.php).
+                  . (lastminute_ready($conn) ? '<div class="points-line deal-line"><span>' . e(deal_alerts_on($conn, $me)
+                        ? __('Last-minute alerts are on: a text when a court near you is free within the hour, at a lower price.')
+                        : __('Want a text when a court near you is free within the hour, at a lower price?')) . '</span> '
+                        . post_button('deals.php', ['on' => deal_alerts_on($conn, $me) ? '0' : '1'], deal_alerts_on($conn, $me) ? __('Turn off') : __('Turn on'), 'btn btn-outline btn-sm')->html . '</div>' : '')),
     'alerts'   => take_flash(),
     'body'     => $body,
     'waitlist' => $waitlist,

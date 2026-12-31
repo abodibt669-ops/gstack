@@ -1,0 +1,25 @@
+<div class="card form-card section-gap" id="special">
+  <h2>{{t:Special hours (Ramadan, Eid)}}</h2>
+  <p class="muted">{{t:Different hours for a run of days. They replace the weekly hours on those days only, then the week carries on as before.}}</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:For}}</th><th>{{t:Days}}</th><th>{{t:Hours}}</th><th>{{t:Actions}}</th></tr></thead>
+      <tbody>{{rows}}</tbody>
+    </table>
+  </div>
+  <form method="POST" action="hours.php?id={{court_id}}" class="special-form">
+    {{csrf}}
+    <input type="hidden" name="court_id" value="{{court_id}}">
+    <input type="hidden" name="action" value="special_add">
+    <label for="kind">{{t:For}}</label>
+    <select id="kind" name="kind">{{kinds}}</select>
+    <div class="hours-day special-days">
+      <label>{{t:First day}}<input type="date" name="from_date" min="{{min_date}}" max="{{max_date}}" value="{{f_from}}" required></label>
+      <label>{{t:Last day}}<input type="date" name="to_date" min="{{min_date}}" max="{{max_date}}" value="{{f_to}}" required></label>
+      <label class="hours-off"><input type="checkbox" name="sp_closed" value="1"{{closed}}> {{t:Closed on these days}}</label>
+      <label class="hours-time">{{t:Opens}}<input type="time" name="sp_opens" step="1800" value="{{f_opens}}"></label>
+      <label class="hours-time">{{t:Closes}}<input type="time" name="sp_closes" step="1800" value="{{f_closes}}"></label>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Add special hours}}</button></div>
+  </form>
+</div>

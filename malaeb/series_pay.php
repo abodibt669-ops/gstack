@@ -52,7 +52,7 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
     render_page('Checkout', view('pay.html', [
         'desc' => $description, 'amount' => halalas_label($amount),
         'action' => 'series_callback.php?series=' . $seriesId, 'ref_name' => 'series', 'ref_id' => $seriesId,
-        'policy' => checkout_policy_html($credit, null, 'series'),
+        'policy' => checkout_policy_html($credit, null, 'series', credit_kind_applied($conn, 'series', $seriesId)),
         'csrf' => csrf_field(),
     ]));
     return;

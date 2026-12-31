@@ -39,6 +39,7 @@ if (isPost()) {
         $stmt->bind_param("sssdsi", $name, $sport, $loc, $priceValue, $stat, $ownerId);
         $stmt->execute();
         audit('owner.court_added', ['court' => (int)$stmt->insert_id, 'price' => $priceValue]);
+        amenities_save($conn, (int)$stmt->insert_id, amenities_from_post($_POST));
 
         flash('success', __("Court listed — players can book it now."));
         redirect('dashboard.php');
@@ -65,6 +66,7 @@ $content = view('owner/court_form.html', [
     'price'          => $price,
     'sport_options'  => raw($sportOptions),
     'status_options' => raw($statusOptions),
+    'amenities'      => raw(amenities_field_html($conn, isPost() ? amenities_from_post($_POST) : ['covered' => 0, 'ac' => 0])),
     'csrf'           => csrf_field(),
 ]);
 

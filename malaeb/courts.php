@@ -4,6 +4,10 @@ require_once __DIR__ . '/bootstrap.php';
 
 $sport    = input($_GET, 'sport');
 $maxPrice = input($_GET, 'max_price');
+// Only covered / only air-conditioned (includes/amenities.php).
+$amen     = amenities_ready($conn);
+$covered  = $amen && input($_GET, 'covered') === '1';
+$cooled   = $amen && input($_GET, 'ac') === '1';
 
 // An unknown sport used to be sent to the database and quietly matched nothing,
 // which looks identical to "there are no Padel courts". Treat it as no filter.
@@ -15,8 +19,11 @@ if ($sport !== '' && !valid_choice($sport, SPORTS)) {
 // is_published = 0 means the owner or an admin has taken the court off the
 // public listing. It stays in the database with its bookings intact; it just
 // stops being offered to players, here and in the search below.
-$sql = "SELECT court_id, name, sport_type, location, price_per_hour, status
+$amenCols = amenities_cols($conn);     // fixed column names
+$sql = "SELECT court_id, name, sport_type, location, price_per_hour, status, {$amenCols}
         FROM courts WHERE is_published = 1";
+if ($covered) $sql .= " AND is_covered = 1";
+if ($cooled)  $sql .= " AND has_ac = 1";
 $types = ""; $params = [];
 if ($sport !== '') {
     $sql .= " AND sport_type = ?"; $types .= "s"; $params[] = $sport;
@@ -54,6 +61,7 @@ if ($courts->num_rows === 0) {
             'location' => $c['location'],
             'price'    => number_format((float)$c['price_per_hour'], 0),
             'hours'    => raw($c['status'] === 'available' ? hours_today_html(court_week($conn, (int)$c['court_id'])) : ''),
+            'amenities'=> raw(amenities_badges_html($c)),
             'action'   => raw($action),
         ])->html;
     }
@@ -65,6 +73,8 @@ $content = view('courts.html', [
     'alerts'        => take_flash(),
     'sport_options' => raw($sportOptions),
     'max_price'     => $maxPrice,
+    'amen_filter'   => raw($amen ? '<label class="check-line filter-check"><input type="checkbox" name="covered" value="1"' . ($covered ? ' checked' : '') . '> ' . e(__('Covered')) . '</label>'
+                                 . '<label class="check-line filter-check"><input type="checkbox" name="ac" value="1"' . ($cooled ? ' checked' : '') . '> ' . e(__('Air-conditioned')) . '</label>' : ''),
     'cards'         => raw($cards),
 ]);
 

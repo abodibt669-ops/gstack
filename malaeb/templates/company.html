@@ -1,0 +1,37 @@
+<section class="section container">
+  <h1 class="section-title section-title-sm"><bdi>{{name}}</bdi> · {{t:Company packages}}</h1>
+  {{alerts}}
+  <div class="card form-card">
+    <h2>{{t:Book a court every week}}</h2>
+    <p class="muted">{{terms}}</p>
+    <form method="POST" action="company.php">
+      {{csrf}}
+      <input type="hidden" name="action" value="book">
+      <label for="court_id">{{t:Court}}</label>
+      <select id="court_id" name="court_id" required>{{courts}}</select>
+      <label for="booking_date">{{t:First week}}</label>
+      <input type="date" id="booking_date" name="booking_date" min="{{min_date}}" max="{{max_date}}" value="{{f_date}}" required>
+      <label for="start_time">{{t:From}}</label>
+      <input type="time" id="start_time" name="start_time" step="1800" value="{{f_start}}" required>
+      <label for="end_time">{{t:To}}</label>
+      <input type="time" id="end_time" name="end_time" step="1800" value="{{f_end}}" required>
+      <label for="weeks">{{t:For}}</label>
+      <select id="weeks" name="weeks">{{weeks}}</select>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Book every week}}</button></div>
+    </form>
+  </div>
+  <h2 class="section-gap">{{t:Weeks to come}}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Court}}</th><th>{{t:Date}}</th><th>{{t:Time}}</th><th>{{t:Price}}</th><th>{{t:Actions}}</th></tr></thead>
+      <tbody>{{rows}}</tbody>
+    </table>
+  </div>
+  <h2 class="section-gap">{{t:Invoices}}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Month}}</th><th>{{t:Weeks}}</th><th>{{t:Amount}}</th><th>{{t:Status}}</th><th>{{t:Actions}}</th></tr></thead>
+      <tbody>{{invoices}}</tbody>
+    </table>
+  </div>
+</section>

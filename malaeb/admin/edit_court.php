@@ -45,6 +45,7 @@ if (isPost() && $court) {
         $upd->bind_param("sssdsi", $name, $sport, $loc, $priceValue, $stat, $id);
         $upd->execute();
         audit('admin.court_updated', ['court' => $id, 'price' => $priceValue, 'status' => $stat]);
+        amenities_save($conn, $id, amenities_from_post($_POST));
 
         // Changing the price does not rewrite what existing customers were
         // already quoted: each booking keeps the total it was made at.
@@ -78,6 +79,7 @@ if (!$court) {
         'price'          => $price,
         'sport_options'  => raw($sportOptions),
         'status_options' => raw($statusOptions),
+        'amenities'      => raw(amenities_field_html($conn, isPost() ? amenities_from_post($_POST) : amenities_of($conn, (int)$id))),
         'alerts'         => $error ? alert_error($error) : '',
         'csrf'           => csrf_field(),
     ]);

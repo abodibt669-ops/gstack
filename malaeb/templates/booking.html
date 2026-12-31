@@ -3,12 +3,13 @@
     <span class="sport-tag">{{sport}}</span>
     <h1>{{name}}</h1>
     <p class="muted"><bdi>{{location}}</bdi> · <bdi>{{price}} {{t:SAR/hr}}</bdi></p>
+    {{amenities}}
     {{hours}}
     {{price_rules}}
 
     {{alerts}}
 
-    <form id="bookingForm" method="POST" action="booking.php" data-rate="{{rate}}" data-rules="{{rules_json}}" data-hours="{{hours_json}}">
+    <form id="bookingForm" method="POST" action="booking.php" data-rate="{{rate}}" data-rules="{{rules_json}}" data-hours="{{hours_json}}" data-lm="{{lm_json}}">
       {{csrf}}
       <input type="hidden" name="court_id" value="{{court_id}}">
       {{challenge}}

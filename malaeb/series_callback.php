@@ -68,6 +68,7 @@ foreach ($takenIds as $wid) {
 }
 if ($kept) credit_use($conn, 'series', $seriesId);
 foreach ($keptIds as $wid) refund_rebooked($conn, $wid);
+if ($keptIds) coach_tell_booked($conn, $keptIds[0]);      // once, for the first week
 $taken
     ? flash('error', $back
         ? __(':taken of the weeks were taken while your payment was processing; the other :kept are booked. :amount SAR for the weeks taken is refunded.', ['taken' => $taken, 'kept' => $kept, 'amount' => halalas_label($back)])

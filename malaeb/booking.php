@@ -103,10 +103,18 @@ if (isPost() && $court) {
     // Extras are part of the price: of every week, and of the group's total.
     $picked = extras_from_post($offer, $_POST);
     $xt = extras_total($picked);
+    // A coach booked with the court (includes/coaches.php): approved, teaches this sport.
+    $coach = null;
+    $fCoach = (int)($_POST['coach_id'] ?? 0);
+    if ($fCoach && coaches_ready($conn)) {
+        $coach = coach_find($conn, $fCoach, true);
+        if (!$coach || !in_array($court['sport_type'], explode(',', $coach['sports']), true)) $coach = null;
+    }
 
     // One shared rule set, so this page and edit_booking.php cannot drift apart
     // again. (They had: only this one refused dates in the past.)
     $error = validate_slot($date, $start, $end);
+    if ($error === '' && $fCoach && !$coach) $error = __('That coach can\'t be booked now. Choose another coach, or none.');
     if ($error === '' && $weeks > 1 && $players > 1) {
         $error = __('A weekly booking is paid by one person. Choose "Just me", or book the group one week at a time.');
     }
@@ -143,8 +151,10 @@ if (isPost() && $court) {
                 ? series_dates($date, $weeks, (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'))
                 : [$date];
             $free = []; $busy = []; $why = '';
+            $cf = $coach ? coach_fee($coach, $start, $end) : 0.0;      // the coach's fee, each date
             foreach ($dates as $d) {
                 $clash = slot_clash($conn, $courtId, $d, $start, $end, ['lock' => true]);
+                if ($clash === '' && $coach && coach_busy($conn, (int)$coach['coach_id'], $d, $start, $end)) $clash = 'coach';
                 if ($clash === '') { $free[] = $d; continue; }
                 $busy[] = $d; $why = $why ?: $clash;
             }
@@ -176,13 +186,13 @@ if (isPost() && $court) {
                          ['dates' => implode(', ', array_map('ltr_isolate', $busy)), 'count' => count($free)]);
             } elseif ($taken) {
                 $conn->rollback();
-                $error = slot_clash_message($why);
+                $error = $why === 'coach' ? __('The coach is booked at that time. Pick another time or another coach.') : slot_clash_message($why);
                 if ($groups && $why === 'booked') $offerWait = ['date' => $date, 'start' => $start, 'end' => $end];
             } elseif ($weeks > 1) {
                 // A weekly booking: one pending booking per free week, all in
                 // one series, paid in one go (series_pay.php).
                 $sum = 0.0;
-                foreach ($free as $d) $sum += slot_price($conn, $court, $d, $start, $end) + $xt;
+                foreach ($free as $d) $sum += slot_price($conn, $court, $d, $start, $end) + $xt + $cf;
                 $n = count($free);
                 $ser = $conn->prepare(
                     "INSERT INTO booking_series (user_id, court_id, start_time, end_time, first_date, weeks, total_price)
@@ -196,17 +206,22 @@ if (isPost() && $court) {
                      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)"
                 );
                 foreach ($free as $d) {
-                    $p = slot_price($conn, $court, $d, $start, $end) + $xt;
+                    $p = slot_price($conn, $court, $d, $start, $end) + $xt + $cf;
                     $ins->bind_param("iisssdi", $_SESSION['user_id'], $courtId, $d, $start, $end, $p, $seriesId);
                     $ins->execute();
-                    extras_save($conn, (int)$conn->insert_id, $picked);
+                    $wid = (int)$conn->insert_id;
+                    extras_save($conn, $wid, $picked);
+                    if ($coach) coach_attach($conn, $wid, (int)$coach['coach_id'], $cf);
                 }
                 $conn->commit();
                 audit('series.created', ['series' => $seriesId, 'court' => $courtId, 'weeks' => $n, 'skipped' => count($busy), 'total' => $sum]);
                 redirect('series_pay.php?series=' . $seriesId . '&checkout=1');
             } else {
                 // Quiet hours the owner made cheaper are priced in (includes/prices.php).
-                $total = slot_price($conn, $court, $date, $start, $end) + $xt;
+                $courtPart = slot_price($conn, $court, $date, $start, $end);
+                // A free hour that is close: the last-minute price, for one person (includes/lastminute.php).
+                $lmOff = $players > 1 ? 0.0 : lastminute_off($courtPart, lastminute_percent($conn, $courtId, $date, $start));
+                $total = $courtPart - $lmOff + $xt + $cf;
                 // Saved as 'pending' (unpaid). It only becomes 'confirmed' after
                 // the payment is verified in payment_callback.php.
                 $ins = $conn->prepare(
@@ -216,7 +231,13 @@ if (isPost() && $court) {
                 $ins->bind_param("iisssd", $_SESSION['user_id'], $courtId, $date, $start, $end, $total);
                 $ins->execute();
                 $bookingId = $conn->insert_id;
+                if ($lmOff > 0) {
+                    $lm = $conn->prepare("UPDATE bookings SET last_minute_off = ? WHERE booking_id = ?");
+                    $lm->bind_param("di", $lmOff, $bookingId);
+                    $lm->execute();
+                }
                 extras_save($conn, (int)$bookingId, $picked);
+                if ($coach) coach_attach($conn, (int)$bookingId, (int)$coach['coach_id'], $cf);
                 // A group: the organiser pays their own share first; the
                 // friends' link comes after that (includes/groups.php).
                 $shareId = $players > 1
@@ -269,7 +290,9 @@ if (!$court) {
     $rules = court_price_rules($conn, (int)$court['court_id']);
     $week  = court_week($conn, (int)$court['court_id']);
     $content = view('booking.html', [
-        'price_rules' => raw(price_rules_html($rules)),
+        'price_rules' => raw(price_rules_html($rules, (float)$court['price_per_hour']) . lastminute_note_html($conn, $courtId)),
+        'lm_json'     => json_encode(court_last_minute($conn, $courtId) ? ['pct' => LAST_MINUTE_PERCENT, 'mins' => LAST_MINUTE_MINUTES, 'now' => time() * 1000, 'tz' => (int)date('Z')] : null),
+        'amenities'   => raw(amenities_ready($conn) ? amenities_badges_html(['is_covered' => amenities_of($conn, $courtId)['covered'], 'has_ac' => amenities_of($conn, $courtId)['ac']]) : ''),
         'hours'       => raw(hours_today_html($week) . hours_week_html($week)),
         'hours_json'  => hours_json($week),
         'rules_json'  => json_encode(array_map(fn($r) => ['d' => $r['days'], 's' => substr($r['start_time'], 0, 5),
@@ -295,7 +318,8 @@ if (!$court) {
         'challenge'=> raw($challenge ? '<input type="hidden" name="challenge" value="' . (int)$challenge['challenge_id'] . '"><p class="group-open">'
                           . e(__('Challenge: :home v :away. Booked for both teams\' :count players; each pays their share.',
                                  ['home' => $challenge['home_name'], 'away' => $challenge['away_name'], 'count' => $fPlayers])) . '</p>' : ''),
-        'extras_field' => raw(extras_field_html($offer, isPost() ? $_POST : [])),
+        'extras_field' => raw(extras_field_html($offer, isPost() ? $_POST : [])
+                              . coach_field_html(coaches_for_sport($conn, $court['sport_type'], district_of($court['location'])), (int)($_POST['coach_id'] ?? $_GET['coach'] ?? 0))),
         'policy'   => checkout_policy_html(0, null, 'booking'),
     ]);
 }

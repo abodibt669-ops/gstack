@@ -196,6 +196,12 @@ function render_page(string $title, Html $content, string $base = ''): void {
             . (($conn instanceof mysqli && function_exists('social_ready') && isLoggedIn() && social_ready($conn))
                 ? '<a class="footer-link" href="' . e($base) . 'teams.php">' . e(__('My teams')) . '</a>'
                   . '<a class="footer-link" href="' . e($base) . 'friends.php">' . e(__('Friends')) . '</a>' : '')
+            . (($conn instanceof mysqli && function_exists('referrals_ready') && isLoggedIn() && referrals_ready($conn))
+                ? '<a class="footer-link" href="' . e($base) . 'invite.php">' . e(__('Invite a friend')) . '</a>' : '')
+            . (($conn instanceof mysqli && function_exists('coaches_ready') && coaches_ready($conn))
+                ? '<a class="footer-link" href="' . e($base) . 'coach.php">' . e(__('Coach on Wagti')) . '</a>' : '')
+            . (($conn instanceof mysqli && function_exists('companies_ready') && companies_ready($conn))
+                ? '<a class="footer-link" href="' . e($base) . 'company.php">' . e(__('For companies')) . '</a>' : '')
             . '</p>'),
         'content'  => $content,
         'back'     => raw(back_button_html($base)),

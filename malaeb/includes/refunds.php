@@ -49,6 +49,13 @@
 
 defined('MALAEB') or exit('Direct access is not allowed.');
 
+// payment_id values that are not a Wagti payment, so nothing is refunded
+// through the gateway: a group's shares are paid one by one, a tournament's
+// court time by the teams' fees, a booking taken by phone or WhatsApp was paid
+// to the court ('outside', includes/manual.php), and a company's weeks are paid
+// on its monthly invoice ('invoice', includes/companies.php).
+const NOT_PAID_HERE = ['group', 'tournament', 'outside', 'invoice'];
+
 function refunds_ready(mysqli $conn): bool {
     return schema_ready($conn, '011_refunds.sql', ['refunds', 'booking_credits', 'bookings.moves_used', 'bookings.cancel_reason']);
 }
@@ -103,7 +110,7 @@ function gateway_refund(string $paymentId, int $halalas): array {
 // One refund, once. Returns the halalas refunded (0 if nothing was due, or it
 // had already been made).
 function refund_issue(mysqli $conn, int $userId, string $paymentId, int $halalas, string $reason, array $ref = []): int {
-    if ($halalas <= 0 || $paymentId === '' || in_array($paymentId, ['group', 'tournament'], true)) return 0;
+    if ($halalas <= 0 || $paymentId === '' || in_array($paymentId, NOT_PAID_HERE, true)) return 0;
     $b = (int)($ref['booking'] ?? 0); $s = (int)($ref['share'] ?? 0); $t = (int)($ref['team'] ?? 0);
     $ins = $conn->prepare("INSERT IGNORE INTO refunds (user_id, payment_id, amount_halalas, reason, booking_id, share_id, team_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
     $ins->bind_param("isisiii", $userId, $paymentId, $halalas, $reason, $b, $s, $t);
@@ -148,7 +155,7 @@ function booking_paid_parts(mysqli $conn, int $bookingId): array {
         return $out;
     }
     $price = payment_amount_halalas($b['total_price']);
-    if ($price <= 0 || in_array((string)$b['payment_id'], ['', 'group', 'tournament'], true)) return [];
+    if ($price <= 0 || $b['payment_id'] === null || in_array((string)$b['payment_id'], ['', ...NOT_PAID_HERE], true)) return [];
     if ($b['series_id']) {
         // A week's part of the series payment, less its part of any credit.
         $t = $conn->prepare("SELECT total_price FROM booking_series WHERE series_id = ?");
@@ -221,7 +228,7 @@ function refund_no_place(mysqli $conn, int $userId, string $paymentId, int $hala
 // A late cancel's refund, waiting for the time to pass: a 'pending' row with
 // what comes back if nobody else books the time.
 function refund_hold(mysqli $conn, int $userId, string $paymentId, int $halalas, array $ref): void {
-    if ($paymentId === '' || in_array($paymentId, ['group', 'tournament'], true)) return;
+    if ($paymentId === '' || in_array($paymentId, NOT_PAID_HERE, true)) return;
     $b = (int)($ref['booking'] ?? 0); $s = (int)($ref['share'] ?? 0);
     $ins = $conn->prepare("INSERT IGNORE INTO refunds (user_id, payment_id, amount_halalas, reason, booking_id, share_id, status) VALUES (?, ?, ?, 'late', ?, ?, 'pending')");
     $ins->bind_param("isiii", $userId, $paymentId, $halalas, $b, $s);
@@ -396,6 +403,8 @@ function court_cancel_booking(mysqli $conn, int $bookingId, string $why, int $ow
         if (!$tid) return -1;
         return tournament_cancel($conn, tournament_find($conn, $tid));
     }
+    // A booking taken by phone or WhatsApp: nobody to refund or text.
+    if ($b['payment_id'] === 'outside') return manual_cancel($conn, $bookingId, $ownerId ?: (int)$b['owner_id']) ? 0 : -1;
     $grp = groups_ready($conn) ? group_find($conn, 'booking', $bookingId) : null;
     // A plain pending booking (someone at the checkout) is not the court's to cancel.
     $u = $conn->prepare($grp
@@ -498,6 +507,19 @@ function credit_give(mysqli $conn, int $userId, int $sourceBookingId): void {
     $c->execute();
 }
 
+// A credit is usable for COURT_CREDIT_DAYS, or REFERRAL_CREDIT_DAYS for a
+// friend's first game (migration 028). Fixed SQL, our own integer constants.
+function credit_valid_sql(): string {
+    global $conn;
+    return ($conn instanceof mysqli && referrals_ready($conn))
+        ? "created_at > NOW() - INTERVAL IF(kind = 'referral', " . REFERRAL_CREDIT_DAYS . ", " . COURT_CREDIT_DAYS . ") DAY"
+        : "created_at > NOW() - INTERVAL " . COURT_CREDIT_DAYS . " DAY";
+}
+function credit_amount_col(): string {
+    global $conn;
+    return ($conn instanceof mysqli && referrals_ready($conn)) ? 'amount_halalas' : '0';
+}
+
 // The credit taken off a checkout (booking / series / share), 0 if none.
 function credit_amount(mysqli $conn, string $kind, int $id): int {
     if (!refunds_ready($conn)) return 0;
@@ -527,19 +549,31 @@ function credit_target_live(mysqli $conn, ?string $kind, ?int $id): bool {
 function credit_offer(mysqli $conn, int $userId, string $kind, int $id, int $base): int {
     if (!refunds_ready($conn)) return 0;
     if (($have = credit_amount($conn, $kind, $id)) > 0) return $have;
-    $s = $conn->prepare("SELECT credit_id, percent, applied_kind, applied_id FROM booking_credits
-                         WHERE user_id = ? AND used_at IS NULL AND created_at > NOW() - INTERVAL " . COURT_CREDIT_DAYS . " DAY ORDER BY credit_id");
+    $s = $conn->prepare("SELECT credit_id, percent, " . credit_amount_col() . " AS amount, applied_kind, applied_id FROM booking_credits
+                         WHERE user_id = ? AND used_at IS NULL AND " . credit_valid_sql() . " ORDER BY credit_id");
     $s->bind_param("i", $userId);
     $s->execute();
     foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $c) {
         if ($c['applied_kind'] !== null && credit_target_live($conn, $c['applied_kind'], (int)$c['applied_id'])) continue;
-        $off = intdiv($base * (int)$c['percent'], 100);
+        // A percentage (the court cancelled), or a fixed amount (a friend's
+        // first game: at most REFERRAL_MAX_PERCENT of the price).
+        $off = (int)$c['amount'] > 0 ? min((int)$c['amount'], intdiv($base * REFERRAL_MAX_PERCENT, 100)) : intdiv($base * (int)$c['percent'], 100);
+        if ($off <= 0) continue;
         $u = $conn->prepare("UPDATE booking_credits SET applied_kind = ?, applied_id = ?, applied_halalas = ? WHERE credit_id = ? AND used_at IS NULL");
         $u->bind_param("siii", $kind, $id, $off, $c['credit_id']);
         $u->execute();
         return $off;
     }
     return 0;
+}
+
+// Where the credit on a checkout came from: 'court' or 'referral'.
+function credit_kind_applied(mysqli $conn, string $kind, int $id): string {
+    if (!refunds_ready($conn) || !referrals_ready($conn)) return 'court';
+    $s = $conn->prepare("SELECT kind FROM booking_credits WHERE applied_kind = ? AND applied_id = ? LIMIT 1");
+    $s->bind_param("si", $kind, $id);
+    $s->execute();
+    return (string)($s->get_result()->fetch_assoc()['kind'] ?? 'court');
 }
 
 // The checkout was paid: its credit is used up.
@@ -554,7 +588,7 @@ function credit_use(mysqli $conn, string $kind, int $id): void {
 function credits_waiting(mysqli $conn, int $userId): array {
     if (!refunds_ready($conn)) return [0, ''];
     $s = $conn->prepare("SELECT COUNT(*) AS n, DATE(MIN(created_at) + INTERVAL " . COURT_CREDIT_DAYS . " DAY) AS until FROM booking_credits
-                         WHERE user_id = ? AND used_at IS NULL AND created_at > NOW() - INTERVAL " . COURT_CREDIT_DAYS . " DAY");
+                         WHERE user_id = ? AND used_at IS NULL AND " . credit_valid_sql() . "");
     $s->bind_param("i", $userId);
     $s->execute();
     $r = $s->get_result()->fetch_assoc();
@@ -591,12 +625,16 @@ function refund_policy_html(?DateTimeImmutable $start, string $kind = 'booking')
 }
 
 // The policy (and any credit) on a checkout. Before migration 011 nothing.
-function checkout_policy_html(int $credit, ?DateTimeImmutable $start, string $kind = 'booking'): Html {
+// $why: the credit taken off came from the court cancelling ('court') or a
+// friend's first game ('referral', includes/referrals.php).
+function checkout_policy_html(int $credit, ?DateTimeImmutable $start, string $kind = 'booking', string $why = 'court'): Html {
     global $conn;
     if (!($conn instanceof mysqli) || !refunds_ready($conn)) return raw('');
     $line = $credit > 0
-        ? '<p class="credit-line">' . e(__('Includes :pct% off, because the court cancelled an earlier booking: −:sar SAR.',
-                                         ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'sar' => halalas_label($credit)])) . '</p>'
+        ? '<p class="credit-line">' . e($why === 'referral'
+            ? __('Includes your invite-a-friend credit: −:sar SAR.', ['sar' => halalas_label($credit)])
+            : __('Includes :pct% off, because the court cancelled an earlier booking: −:sar SAR.',
+                 ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'sar' => halalas_label($credit)])) . '</p>'
         : '';
     return raw($line . refund_policy_html($start, $kind));
 }
