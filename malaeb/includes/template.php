@@ -184,6 +184,7 @@ function render_page(string $title, Html $content, string $base = ''): void {
         'dir'      => lang_dir(),
         'lang_switch' => raw($langSwitch),
         'nav_auth' => raw($navAuth),
+        'year'     => date('Y'),
         'nav_extra'=> raw(($conn instanceof mysqli && function_exists('tournaments_ready') && tournaments_ready($conn))
             ? '<li class="nav-optional"><a href="' . e($base) . 'tournaments.php">' . e(__('Tournaments')) . '</a></li>' : ''),
         'footer_extra' => raw('<p class="footer-links">'
