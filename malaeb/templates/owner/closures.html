@@ -1,0 +1,28 @@
+<section class="section container">
+  <h1 class="section-title section-title-sm"><bdi>{{court}}</bdi> · {{t:Close hours}}</h1>
+  <p class="muted">{{t:Booked by phone or at the door? Close that time here so nobody books it on Wagti. A time that already has a booking can't be closed.}}</p>
+  {{alerts}}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Date}}</th><th>{{t:Time}}</th><th>{{t:Note}}</th><th>{{t:Actions}}</th></tr></thead>
+      <tbody>{{rows}}</tbody>
+    </table>
+  </div>
+  <div class="card form-card section-gap">
+    <h2>{{t:Close a time}}</h2>
+    <form method="POST" action="closures.php?id={{court_id}}">
+      {{csrf}}
+      <input type="hidden" name="court_id" value="{{court_id}}">
+      <label for="closed_date">{{t:Date}}</label>
+      <input type="date" id="closed_date" name="closed_date" min="{{min_date}}" max="{{max_date}}" value="{{f_date}}" required>
+      <label for="start_time">{{t:From}}</label>
+      <input type="time" id="start_time" name="start_time" step="1800" value="{{f_start}}" required>
+      <label for="end_time">{{t:To}}</label>
+      <input type="time" id="end_time" name="end_time" step="1800" value="{{f_end}}" required>
+      <p class="form-hint form-hint-start">{{t:A "to" before the "from" runs past midnight (11 PM to 1 AM). The same time in both closes the whole day.}}</p>
+      <label for="note">{{t:Note (only you see it)}}</label>
+      <input type="text" id="note" name="note" maxlength="80" value="{{f_note}}" placeholder="{{t:e.g. booked by phone}}">
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Close this time}}</button></div>
+    </form>
+  </div>
+</section>
