@@ -394,6 +394,33 @@ midnight (until 08:00 at most); the same time in both closes the whole day.
 Stored in `court_closures` (`migrations/019_court_closures.sql`); before that
 has run the button is there but says the feature is off.
 
+## Opening hours
+**Opening hours** on each court of the owner dashboard (`owner/hours.php`): for
+each day of the week a time it opens and a time it closes, or **Day off**.
+Hours can run past midnight: 4 PM to 3 AM is a closing time before the opening
+time, and the hours after midnight belong to the day it opened (Thursday 4 PM
+to 3 AM covers early Friday morning). The same time in both is open 24 hours.
+**Use Sunday's hours every day** fills the week in one go; **Remove the hours**
+goes back to "any time". Times are on the hour or half hour, like bookings.
+
+No booking outside the hours anywhere on Wagti: alone, as a group, weekly, a
+team challenge, a tournament or monthly tournament night, moving a booking, or
+joining the waiting list (`slot_clash()` answers `'hours'`). The booking page
+shows the week's hours with today in bold, warns as soon as a time typed in is
+outside them, and the refusal names that day's hours ("On Sunday this court is
+open 16:00 - 03:00"). The home page's nearest free time and the booking page's
+"next free time" count the closed hours as taken. The court list shows each
+court's hours for today ("Open today 16:00 - 03:00", "Closed today").
+
+A booking made before the hours changed stays valid: payments coming back,
+group shares and weekly payments don't test the hours, and moving such a
+booking is refused only if the new time is outside them. The owner's hours page
+lists the upcoming bookings that now fall outside, and saving says how many.
+A court with no hours yet can be booked at any time, as before, and the
+dashboard asks the owner to set them, court by court. Stored in `court_hours`
+(`migrations/020_court_hours.sql`), one row per day; until it has run, every
+court can be booked at any time.
+
 ## Bookings past midnight
 A booking from 11 PM to 1 AM works, and so does one from 10 PM to 4 AM (up to
 the longest booking, 8 hours). On the form, an end before the start is the next
@@ -467,7 +494,8 @@ Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
 `014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`,
-`017_friends_teams_challenges.sql`, `018_monthly_tournaments_titles_results.sql`, `019_court_closures.sql`); until one has run, that feature
+`017_friends_teams_challenges.sql`, `018_monthly_tournaments_titles_results.sql`, `019_court_closures.sql`,
+`020_court_hours.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 
@@ -484,8 +512,8 @@ A bar fixed at the bottom (`#op-next`) always shows the chosen sport's nearest
 free hour: when, and on which court, with a button that opens the booking page
 with that time filled in. It is real: `next_free_slots()` (`includes/slots.php`)
 works it out on every load, by the booking page's own rules (courts that are
-listed and open, not booked, not held while someone pays, not closed by the
-owner, not started; one hour, starting at least 10 minutes ahead, the cheaper
+listed and open, inside the court's opening hours, not booked, not held while
+someone pays, not closed by the owner, not started; one hour, starting at least 10 minutes ahead, the cheaper
 court first when two are free at once). The page carries every sport's in
 
     <script type="application/json" id="next-slots">{"Football":{"start":"2027-01-01T20:00:00+03:00",
@@ -611,7 +639,7 @@ malaeb/
   includes/waitlist.php  tools/run_jobs.php           # the waiting list, and the scheduled jobs
   booking.php + includes/series.php  series_pay.php  series_callback.php   # fixed weekly booking
   owner/prices.php  includes/prices.php                # cheaper quiet hours
-  includes/slots.php  owner/closures.php  next_slots.php   # is a time free: clashes, past midnight, closed hours, the nearest free time
+  includes/slots.php  owner/closures.php  owner/hours.php  next_slots.php   # is a time free: clashes, past midnight, closed hours, opening hours, the nearest free time
   player.php  rate.php  includes/players.php  config/districts.php        # cards, ratings, points
   need_player.php  includes/requests.php               # «ناقصنا لاعب»
   tournaments.php  tournament.php  tournament_pay.php  tournament_callback.php  owner/tournaments.php  includes/tournaments.php
