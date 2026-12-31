@@ -71,6 +71,9 @@ foreach (SPORTS as $i => $s) {
 // The opening's still pictures for the first paint, the football court (the
 // script swaps them when another sport is picked), with the files' version.
 $frames = opening_frames();
+$next = next_free_slots($conn);
+$bar  = next_slot_words($next['Football'], 'Football');
+header('Cache-Control: no-store');            // the nearest free time is worked out on every load
 $pic = fn(string $f): string => 'img/opening/film/' . $f . '?v=' . ($frames['v'] ?? '');
 
 $content = view('index.html', [
@@ -79,9 +82,14 @@ $content = view('index.html', [
     'opening_frames' => $frames ? json_encode($frames) : '',
     'still_phone' => $pic('Football/p/000.webp'),     'still_wide' => $pic('Football/w/000.webp'),
     'front_phone' => $pic('front-Football-p.webp'),   'front_wide' => $pic('front-Football-w.webp'),
-    'ball_phone'  => $pic('Football/c/close-p.webp'), 'ball_wide'  => $pic('Football/c/close-w.webp'),
-    'clock_phone' => $pic('Football/c/still-p.webp'), 'clock_wide' => $pic('Football/c/still-w.webp'),
+    'ball_phone'  => $pic('Football/p/052.webp'),     'ball_wide'  => $pic('Football/w/052.webp'),
+    'clock_phone' => $pic('Football/c/p.webp'),       'clock_wide' => $pic('Football/c/w.webp'),
     'end_phone'   => $pic('Football/p/111.webp'),     'end_wide'   => $pic('Football/w/111.webp'),
+    // the bar: the real nearest free time of each sport, worked out now (never cached)
+    'next_slots' => raw(json_encode($next, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE)),
+    'next_zone'  => date_default_timezone_get(),
+    'next_label' => $bar['label'], 'next_time' => $bar['time'], 'next_court' => $bar['court'],
+    'next_go'    => $bar['go'], 'next_href' => $bar['href'], 'next_class' => $bar['class'],
     'sport_buttons'  => raw($sportButtons),
     'filter_buttons' => raw($filterButtons),
     'sport_options' => raw($sportOptions),

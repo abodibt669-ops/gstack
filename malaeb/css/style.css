@@ -469,6 +469,7 @@ html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
    of the site. The camera move is pictures drawn on a canvas; "flat" = still
    pictures (reduced motion, no script). Sport colours and pictures come from
    data-sport, never inline style (the CSP forbids it). */
+body:has(.opening){--dock:82px}
 .opening{--night:#030a08;--light:#6fce7c;position:relative;background:var(--night);color:var(--chalk)}
 .opening [hidden]{display:none!important}
 .opening [data-sport=Football]{--c:var(--football);--k:var(--football-ink);--card:url(../img/opening/film/card-Football.jpg);--ball:url(../img/opening/film/ball-Football.jpg)}
@@ -478,7 +479,7 @@ html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
 .opening [data-sport=Tennis]{--c:var(--tennis);--k:var(--tennis-ink);--card:url(../img/opening/film/card-Tennis.jpg);--ball:url(../img/opening/film/ball-Tennis.jpg)}
 .opening a:focus-visible,.opening button:focus-visible{outline:3px solid var(--volt);outline-offset:3px}
 /* the camera move */
-.op-trip{position:relative;height:900vh}
+.op-trip{position:relative;height:550vh}
 .op-stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden;background:#07090a;touch-action:pan-y}
 .op-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s}
 .op-stage canvas.on{opacity:1}
@@ -492,7 +493,7 @@ html[lang="ar"] .op-word span{font-size:min(35.5vw,21vh);line-height:1.22;margin
 .op-front{position:absolute;z-index:2;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;will-change:opacity}
 .op-ui{z-index:4;position:absolute;inset:0 0 auto;height:100vh;height:100svh;pointer-events:none}
 .op-skip{position:absolute;top:84px;inset-inline-end:max(16px,3vw);pointer-events:auto;min-height:44px;display:inline-flex;align-items:center;padding:0 15px;border-radius:12px;font-weight:700;font-size:15px;color:var(--chalk);border:1.5px solid rgba(241,243,236,.32);background:rgba(7,9,10,.42)}
-.op-cap{position:absolute;inset-inline:0;bottom:0;padding:110px max(20px,5vw) clamp(22px,4.2vh,44px);opacity:0;visibility:hidden}
+.op-cap{position:absolute;inset-inline:0;bottom:0;padding:110px max(20px,5vw) calc(var(--dock,0px) + clamp(12px,2.4vh,26px));opacity:0;visibility:hidden}
 .op-cap::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent,rgba(4,7,8,.72) 46%,rgba(4,7,8,.92))}
 .op-cap>*{max-width:560px;margin-inline:auto}
 /* "Your time." with the clock's hour, "Your court.", then the button */
@@ -515,7 +516,7 @@ html[lang="ar"] .op-word span{font-size:min(35.5vw,21vh);line-height:1.22;margin
 .op-cap .op-btn{display:flex;width:min(100%,340px);margin-block:0;pointer-events:auto}
 @media(min-aspect-ratio:1/1){
   .op-word{top:5.5vh}.op-word span{font-size:min(18vw,24vh);letter-spacing:.02em}html[lang="ar"] .op-word span{font-size:min(17vw,25vh);letter-spacing:0}
-  .op-cap{padding-bottom:clamp(12px,3.4vh,34px);padding-top:80px}.op-cap h2{font-size:clamp(40px,6vw,92px)}
+  .op-cap{padding-top:80px}.op-cap h2{font-size:clamp(40px,6vw,92px)}
   #op-cap1{inset-block:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding-inline:max(24px,2.6vw)}
   #op-cap1::before{display:none}#op-cap1>*{margin-inline:0}.op-time{font-size:clamp(24px,3vw,44px)}
 }
@@ -530,7 +531,8 @@ html[lang="ar"] .op-word span{font-size:min(35.5vw,21vh);line-height:1.22;margin
 .opening.flat .op-stills{display:block}
 .op-stills figure{position:relative;height:100vh;height:100svh;overflow:hidden;margin:0}
 .op-stills img{width:100%;height:100%;object-fit:cover;display:block}
-.op-stills figcaption{position:absolute;inset:auto 0 0;padding:110px 20px 40px;text-align:center;font-family:'Anton',Impact,sans-serif;text-transform:uppercase;font-size:clamp(46px,13.5vw,88px);line-height:1.2;color:var(--chalk);background:linear-gradient(transparent,rgba(4,7,8,.88))}
+#op-stillClock canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block}
+.op-stills figcaption{position:absolute;inset:auto 0 0;padding:110px 20px calc(var(--dock,0px) + 26px);text-align:center;font-family:'Anton',Impact,sans-serif;text-transform:uppercase;font-size:clamp(46px,13.5vw,88px);line-height:1.2;color:var(--chalk);background:linear-gradient(transparent,rgba(4,7,8,.88))}
 html[lang="ar"] .op-stills figcaption,html[lang="ar"] .op-cap h2{font-family:'Cairo','Barlow',system-ui,sans-serif;font-weight:900;text-transform:none;line-height:1.25}
 /* the courts */
 .op-courts{position:relative;z-index:2;background:var(--chalk);color:var(--ink);border-radius:28px 28px 0 0;margin-top:-28px;padding:92px max(16px,5vw) 56px}
@@ -568,6 +570,22 @@ html[lang="ar"] .op-stills figcaption,html[lang="ar"] .op-cap h2{font-family:'Ca
 .op-sheet .op-btn{width:100%}
 /* the site's own header, laid over the night scene while the journey runs */
 body:has(.opening) .site-header{position:fixed;inset-inline:0;top:0;width:100%}
+
+/* The nearest free time of the chosen sport, fixed at the bottom of the home
+   page (templates/index.html #op-next, js/opening.js). */
+.op-next{position:fixed;z-index:40;inset-inline:0;bottom:max(12px,env(safe-area-inset-bottom));margin-inline:auto;width:min(100% - 28px,440px);min-height:62px;display:flex;align-items:center;gap:12px;padding:8px;padding-inline-start:16px;border-radius:18px;color:var(--chalk);text-decoration:none;background:rgba(9,13,13,.92);border:1px solid rgba(241,243,236,.2);box-shadow:0 10px 34px rgba(0,0,0,.42)}
+.op-next:hover{color:var(--chalk)}
+.op-next:focus-visible{outline:3px solid var(--volt);outline-offset:3px}
+.op-when{display:grid;line-height:1.35;flex:none}
+.op-when small{font-size:12.5px;font-weight:600;color:rgba(241,243,236,.76)}
+.op-when b{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.op-nextCourt{flex:1;min-width:0;text-align:end;font-size:13.5px;font-weight:600;line-height:1.35;color:rgba(241,243,236,.76);text-wrap:balance;overflow-wrap:anywhere}
+.op-next .op-go{flex:none;display:grid;place-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:var(--volt);color:var(--ink);font-weight:800;font-size:16px;transition:background .3s,color .3s}
+.op-next.is-end .op-nextCourt{display:none}.op-next.is-end .op-when{flex:1}.op-next.is-end .op-go{background:var(--flare-ink);color:#fff}
+.op-next.is-empty .op-go{background:rgba(241,243,236,.16);color:var(--chalk)}
+.op-next.is-empty .op-when{flex:1}
+body:has(.op-next) .site-footer{padding-bottom:calc(var(--dock) + 22px)}
+@media(max-height:480px){body:has(.opening){--dock:62px}.op-next{min-height:48px;width:min(100% - 28px,520px);bottom:8px}.op-when small{display:none}.op-next .op-go{min-height:38px}}
 .site-header{transition:background .3s,border-color .3s}
 .site-header.on-dark{background:rgba(3,10,8,.35);border-bottom-color:transparent}
 .site-header.on-dark .brand,.site-header.on-dark .nav-links a:not(.btn-primary){color:var(--chalk)}

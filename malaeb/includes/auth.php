@@ -119,7 +119,7 @@ function home_for_role(string $role): string {
 // so this can never send anyone to another site or to a page of an attacker's
 // choosing.
 function return_to_ok(string $path): bool {
-    return (bool)preg_match('#^(group\.php\?t=[0-9a-f]{32}|(tournament|team|player)\.php\?id=[1-9][0-9]{0,9}|booking\.php\?court_id=[1-9][0-9]{0,9}|(my_bookings|player|open_matches|ranking|friends|teams)\.php)$#', $path);
+    return (bool)preg_match('#^(group\.php\?t=[0-9a-f]{32}|(tournament|team|player)\.php\?id=[1-9][0-9]{0,9}|booking\.php\?court_id=[1-9][0-9]{0,9}(&date=\d{4}-\d\d-\d\d&start=\d\d(:|%3A)\d\d&end=\d\d(:|%3A)\d\d)?|(my_bookings|player|open_matches|ranking|friends|teams)\.php)$#', $path);
 }
 
 function remember_return_to(string $path): void {
