@@ -460,6 +460,16 @@ from the site itself, so the Content-Security-Policy stays as strict as before.
 With motion reduced, or no scripts, the opening shows still pictures instead,
 and the court links still work.
 
+## The back button
+Every page but the home page has a «رجوع / Back» button at the top, in the same
+place, big enough to tap, the arrow pointing back (right in Arabic). It returns
+to the page this tab came from: `js/main.js` keeps a short trail of the Wagti
+pages the tab opened (sessionStorage, this tab only). Checkouts and code pages
+are left out of the trail, and switching language is not a step. A page opened
+from a link or in a new tab has nothing before it, so the button goes to the
+page above it (a tournament to the tournaments list, a team to My teams, an
+owner page to My courts); the list is `PAGE_PARENTS` in `includes/template.php`.
+
 ## Arabic / English
 The whole site is bilingual. The switch in the top bar (العربية / English)
 flips the page and is remembered in a `wagti_lang` cookie; a first visit
