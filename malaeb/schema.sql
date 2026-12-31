@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS users (
     -- cannot log in past verify.php. Accounts made with tools/create_user.php
     -- are set at creation, since whoever runs that is already trusted.
     phone_verified_at TIMESTAMP NULL DEFAULT NULL,
+    -- A code sent by email was typed back (migrations/013_email_codes.sql).
+    email_verified_at TIMESTAMP NULL DEFAULT NULL,
     -- The IP a self-service sign-up came from (NULL for accounts made with
     -- tools/create_user.php). Used to limit how many accounts one connection
     -- can create (register.php) and when looking into abuse.
@@ -127,7 +129,10 @@ CREATE TABLE IF NOT EXISTS phone_codes (
     -- What the code is for. A sign-up code never works for a password reset,
     -- or the reverse (see OTP_PURPOSES in includes/otp.php).
     purpose    ENUM('signup','reset') NOT NULL DEFAULT 'signup',
+    -- How it went out (WAGTI_CODE_CHANNEL), and the address for an email code.
+    channel    ENUM('sms','email') NOT NULL DEFAULT 'sms',
     phone      VARCHAR(20) NOT NULL,
+    email      VARCHAR(100) NULL DEFAULT NULL,
     ip         VARCHAR(45) NOT NULL,
     code_hash  CHAR(64)    NOT NULL,
     attempts   TINYINT UNSIGNED NOT NULL DEFAULT 0,
