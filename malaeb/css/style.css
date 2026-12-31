@@ -436,6 +436,19 @@ html[dir="rtl"] .back-link::before{content:"→ "}
 .rate-stars input:checked~label,.rate-stars label:hover,.rate-stars label:hover~label{color:#e0a800}
 .rate-stars input:focus-visible+label{outline:3px solid var(--volt);border-radius:6px}
 
+/* ---------- «ناقصنا لاعب» (need_player.php) ---------- */
+.need-form{margin:16px 0 24px;display:grid;gap:8px;max-width:560px}
+.need-row{display:flex;gap:8px}
+.need-row select{flex:1;min-width:0;margin:0}
+.candidates{list-style:none;display:grid;gap:10px;margin-top:12px}
+.candidate{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.candidate-name{font-weight:800;color:var(--pitch);font-size:18px}
+.candidate .muted{grid-column:1}
+.candidate-rating{grid-column:2;grid-row:1;font-weight:800;color:#a17700}
+.candidate-action{grid-column:2;grid-row:2;justify-self:end}
+.invite-notice{background:#d6e4ff}
+@media(max-width:560px){.need-row{flex-direction:column}}
+
 /* ---------- OPENING (index.html, js/opening.js, js/opening/frames.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest
    of the site. The camera move is pictures drawn on a canvas; "flat" = still

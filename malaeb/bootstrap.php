@@ -64,4 +64,5 @@ require_once __DIR__ . '/config/features.php';     // the settings of the later 
 require_once __DIR__ . '/includes/prices.php';     // cheaper quiet hours
 require_once __DIR__ . '/includes/series.php';     // the fixed weekly booking
 require_once __DIR__ . '/includes/players.php';    // player cards, ratings, points
+require_once __DIR__ . '/includes/requests.php';   // «ناقصنا لاعب»
 require_once __DIR__ . '/includes/groups.php';     // group booking + the waiting list

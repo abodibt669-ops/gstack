@@ -1,7 +1,7 @@
 <section class="section container">
   <div class="card form-card">
     <h1>{{t:Rate the players}}</h1>
-    <p class="muted"><bdi>{{court}}</bdi> · {{date}} · <span class="nw">{{time}}</span></p>
+    <p class="muted"><bdi>{{court}}</bdi> · <bdi dir="ltr">{{date}}</bdi> · <span class="nw">{{time}}</span></p>
     <p class="form-hint">{{t:Your ratings are private: each player only sees their average, once enough people have rated them.}}</p>
     <form method="POST" action="rate.php?booking={{booking}}">
       {{csrf}}

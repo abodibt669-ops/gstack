@@ -116,6 +116,10 @@ function render_page(string $title, Html $content, string $base = ''): void {
     global $conn;
     $notice = (isLoggedIn() && $conn instanceof mysqli && function_exists('waitlist_notice_html') && groups_ready($conn))
         ? waitlist_notice_html($conn, $base) : '';
+    // A team that needs this player has invited them (includes/requests.php).
+    if (isLoggedIn() && $conn instanceof mysqli && function_exists('requests_ready') && requests_ready($conn)) {
+        $notice .= invites_notice_html($conn, $base);
+    }
 
     echo view('layout.html', [
         'title'    => __($title) . ' | ' . __('Wagti'),

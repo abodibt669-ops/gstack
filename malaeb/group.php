@@ -86,6 +86,9 @@ switch ($stage) {
                       . '<div class="form-actions"><a class="btn btn-primary" href="login.php">' . e(__('Log in')) . '</a>'
                       . '<a class="btn btn-dark" href="register.php">' . e(__('Create an account')) . '</a></div>';
         } elseif ($organizer) {
+            if ($open > 0 && $stage === 'collecting' && requests_ready($conn)) {
+                $actions .= '<a class="btn btn-primary" href="need_player.php?t=' . e($g['token']) . '">' . e(__('Short of a player? Find one nearby')) . '</a>';
+            }
             if ($open > 0 && ($stage === 'collecting' || $g['unpaid_policy'] === 'organizer')) {
                 $actions .= post_button($self, ['t' => $g['token'], 'action' => 'rest'],
                     __('Pay for the :count open places (:amount SAR)', ['count' => $open, 'amount' => halalas_label($open * (int)$g['share_halalas'])]),
