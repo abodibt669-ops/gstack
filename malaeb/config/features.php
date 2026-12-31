@@ -49,3 +49,15 @@ unset($by);
 
 // --- tournaments -------------------------------------------------------
 define('TOURNAMENT_MAX_TEAMS', feature_int('WAGTI_TOURNAMENT_MAX_TEAMS', 16, 2, 64));
+
+// --- refund policy (decided; kept as settings so they can be tuned) ------
+// Cancel this many hours or more before the time: full refund. Later: the
+// late percentage, and the rest once someone else books that time.
+define('REFUND_FULL_HOURS', feature_int('WAGTI_REFUND_FULL_HOURS', 24, 1, 720));
+define('REFUND_LATE_PERCENT', feature_int('WAGTI_REFUND_LATE_PERCENT', 50, 0, 100));
+// One free move instead of cancelling, up to this many hours before the time.
+define('FREE_MOVES', feature_int('WAGTI_FREE_MOVES', 1, 0, 10));
+define('MOVE_UNTIL_HOURS', feature_int('WAGTI_MOVE_UNTIL_HOURS', 6, 0, 720));
+// When the court cancels: a full refund, plus this much off the next booking.
+define('COURT_CANCEL_CREDIT_PERCENT', feature_int('WAGTI_COURT_CREDIT_PERCENT', 10, 0, 100));
+

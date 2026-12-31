@@ -21,6 +21,8 @@ DROP TABLE IF EXISTS player_invites;
 DROP TABLE IF EXISTS team_requests;
 DROP TABLE IF EXISTS tournament_teams;
 DROP TABLE IF EXISTS tournaments;
+DROP TABLE IF EXISTS booking_credits;
+DROP TABLE IF EXISTS refunds;
 DROP TABLE IF EXISTS waitlist;
 DROP TABLE IF EXISTS group_shares;
 DROP TABLE IF EXISTS booking_groups;
@@ -125,6 +127,11 @@ CREATE TABLE bookings (
     hold_until   DATETIME NULL DEFAULT NULL,
     -- The fixed weekly booking this week belongs to (booking_series), if any.
     series_id    INT NULL DEFAULT NULL,
+    -- The refund policy (includes/refunds.php): moves used (one is free), and
+    -- when and why the booking was cancelled.
+    moves_used    TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    cancelled_at  DATETIME NULL DEFAULT NULL,
+    cancel_reason ENUM('customer','court','weather','fault','unfilled') NULL DEFAULT NULL,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id)  REFERENCES users(user_id)  ON DELETE CASCADE,
     FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
@@ -418,4 +425,47 @@ CREATE TABLE tournament_teams (
     INDEX idx_team_tournament (tournament_id, status),
     CONSTRAINT fk_team_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(tournament_id) ON DELETE CASCADE,
     CONSTRAINT fk_team_captain FOREIGN KEY (captain_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- Every refund the site makes, one row per refund. A payment can get more than
+-- one (half on a late cancel, the other half if someone else books the time).
+-- The unique key stops the same refund being made twice.
+CREATE TABLE refunds (
+    refund_id      INT AUTO_INCREMENT PRIMARY KEY,
+    user_id        INT NOT NULL,
+    payment_id     VARCHAR(64) NOT NULL,
+    amount_halalas INT UNSIGNED NOT NULL,
+    -- early: cancelled 24h+ ahead; late: cancelled later (half); rebooked: the
+    -- other half, once someone else booked the time; court / weather / fault:
+    -- the court called it off; no_place: paid, but the place had gone.
+    reason         ENUM('early','late','rebooked','court','weather','fault','no_place') NOT NULL,
+    booking_id     INT NOT NULL DEFAULT 0,
+    share_id       INT NOT NULL DEFAULT 0,
+    team_id        INT NOT NULL DEFAULT 0,
+    status         ENUM('pending','done','failed') NOT NULL DEFAULT 'pending',
+    gateway_ref    VARCHAR(64) NULL DEFAULT NULL,
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    done_at        TIMESTAMP NULL DEFAULT NULL,
+    UNIQUE KEY uq_refund_once (payment_id, reason, booking_id, share_id, team_id),
+    INDEX idx_refund_user (user_id),
+    INDEX idx_refund_booking (booking_id),
+    CONSTRAINT fk_refund_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- 10% off the next booking, given when the court cancels a customer's booking.
+-- applied_*: the checkout it is being used on (taken when that payment goes
+-- through; free again if that checkout is abandoned).
+CREATE TABLE booking_credits (
+    credit_id         INT AUTO_INCREMENT PRIMARY KEY,
+    user_id           INT NOT NULL,
+    percent           TINYINT UNSIGNED NOT NULL,
+    source_booking_id INT NOT NULL DEFAULT 0,
+    applied_kind      ENUM('booking','series','share') NULL DEFAULT NULL,
+    applied_id        INT NULL DEFAULT NULL,
+    applied_halalas   INT UNSIGNED NOT NULL DEFAULT 0,
+    used_at           TIMESTAMP NULL DEFAULT NULL,
+    created_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_credit_once (user_id, source_booking_id),
+    INDEX idx_credit_user (user_id, used_at),
+    CONSTRAINT fk_credit_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
