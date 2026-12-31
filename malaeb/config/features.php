@@ -117,3 +117,20 @@ define('TEAMS_PER_PLAYER', feature_int('WAGTI_TEAMS_PER_PLAYER', 5, 1, 20));
 // Points in the team ranking.
 const TEAM_POINTS = ['win' => 3, 'draw' => 1, 'loss' => 0];
 const REPORT_REASONS = ['abuse' => 'Rude or abusive', 'no_show' => 'Did not show up', 'fake' => 'Fake account', 'unsafe' => 'Unsafe behaviour', 'other' => 'Something else'];
+
+// --- monthly district tournaments, results, titles --------------------------
+// A monthly tournament has at most this many teams (every team plays every other once).
+define('LEAGUE_MAX_TEAMS', feature_int('WAGTI_LEAGUE_MAX_TEAMS', 8, 2, 12));
+// Match lengths an owner can pick, in minutes.
+const LEAGUE_MATCH_MINUTES = [30, 45, 60, 90, 120];
+// Days both captains have after a match to give the same score; after that it
+// counts for no one.
+define('RESULT_AGREE_DAYS', feature_int('WAGTI_RESULT_AGREE_DAYS', 7, 1, 30));
+// The highest score one side can give (basketball points fit).
+const SCORE_MAX = 300;
+// «Never misses a match»: at least this many games in TITLE_RELIABLE_DAYS,
+// and not one of them missed.
+define('TITLE_RELIABLE_GAMES', feature_int('WAGTI_TITLE_RELIABLE_GAMES', 6, 1, 50));
+define('TITLE_RELIABLE_DAYS', feature_int('WAGTI_TITLE_RELIABLE_DAYS', 60, 7, 365));
+// «Played the most»: the most games in the district last month, at least this many.
+define('TITLE_ACTIVE_MIN', feature_int('WAGTI_TITLE_ACTIVE_MIN', 4, 1, 50));
