@@ -154,7 +154,47 @@ An owner opens a tournament on one of their courts (`owner/tournaments.php`):
 name, date and time, players per team, number of teams, entry fee per team,
 and when registration closes. The court is held for it. Teams find it under
 Tournaments; a captain names the team and pays the whole fee in Wagti. The
-owner can cancel; every captain who paid is told by text.
+owner can cancel; every captain who paid is told by text and refunded.
+
+## Refunds (سياسة الاسترداد)
+The policy, shown on the booking page, the group and tournament pages and every
+checkout (with the actual deadlines for that booking), and followed by every
+cancel button:
+
+| What happens | What comes back |
+|---|---|
+| The customer cancels 24 hours or more before the time | everything paid |
+| The customer cancels later | half now; the other half once someone else books that time |
+| Instead of cancelling, the customer moves it | free, once per booking, up to 6 hours before |
+| The court cancels (owner dashboard or admin, reason "court") | everything, plus 10% off that customer's next booking |
+| Weather or a fault stops play (reason "weather" / "fault") | everything (also once play has started) |
+| A payment arrives for a place that has gone (slot taken, group closed, tournament full) | everything |
+
+The cancel button says which applies right now ("Cancel (full refund)" /
+"Cancel (50% back)") and its question names the amount. A cancelled booking in
+My Bookings shows what was refunded.
+
+- **Group bookings:** each share is its own payment and is refunded on its own,
+  by the same rule, to whoever paid it. Only the organiser can cancel. While the
+  group is still being paid for, it was never a confirmed booking, so everyone
+  who paid gets it all back; once confirmed, the 24-hour rule applies to every
+  share alike, and every payer gets their other half if someone else books the
+  time. Points that paid part of a share come back whenever the money does in
+  full (not on a late cancel's first half).
+- **Weekly bookings:** each week is a booking with its own date and price. "Cancel
+  this week" refunds that week's part of the series payment by the rule; "Stop
+  weekly" does the same for each week to come. Each week has its own free move.
+- **The 10% off** comes off the next checkout automatically (a single booking, a
+  weekly booking, or the customer's own group share), and is used up when that
+  payment goes through. Tournament fees are not discounted.
+- **"Someone else books that time"** means a confirmed booking by another customer
+  overlapping the cancelled one (the late canceller booking it again themselves
+  does not count).
+
+Each refund is one row in `refunds` (status, gateway reference) and one call
+to the gateway; in simulate mode it is recorded as made. Needs
+`migrations/011_refunds.sql`; until then cancelling and moving work as before
+and nothing is refunded by the site.
 
 ## Settings nobody has decided yet
 All in the environment, read by `config/features.php` (and `config/groups.php`):
@@ -172,13 +212,19 @@ All in the environment, read by `config/features.php` (and `config/groups.php`):
 | `WAGTI_WEEKLY_MAX_WEEKS` | `12` | the longest weekly booking |
 | `WAGTI_TOURNAMENT_MAX_TEAMS` | `16` | the most teams in one tournament |
 
-**No refunds are written in** anywhere: when a weekly booking, a group or a
-tournament is cancelled, or a payment arrives after its place has gone, the
-payment stays on record and the activity log has a line for it.
+The refund policy is decided; its numbers are settings too, so they can be tuned:
+
+| Setting | Default | What it is |
+|---|---|---|
+| `WAGTI_REFUND_FULL_HOURS` | `24` | cancel this many hours ahead or more: full refund |
+| `WAGTI_REFUND_LATE_PERCENT` | `50` | what a later cancel gets back at once |
+| `WAGTI_FREE_MOVES` | `1` | free moves per booking |
+| `WAGTI_MOVE_UNTIL_HOURS` | `6` | a move is allowed up to this many hours before |
+| `WAGTI_COURT_CREDIT_PERCENT` | `10` | off the next booking when the court cancels |
 
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
-`010_tournaments.sql`); until one has run, that feature is off and the rest of
+`010_tournaments.sql`, `011_refunds.sql`); until one has run, that feature is off and the rest of
 the site works as before. `tools/run_jobs.php` also awards match points.
 
 ## The opening
