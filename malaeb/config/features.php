@@ -106,3 +106,14 @@ define('OPEN_MATCH_BAND', feature_int('WAGTI_OPEN_MATCH_BAND', 12, 3, 50));
 const LEVEL_FROM_CARD = ['beginner' => 40, 'intermediate' => 60, 'advanced' => 80];
 // How many players a district ranking lists.
 define('RANKING_SIZE', feature_int('WAGTI_RANKING_SIZE', 20, 5, 100));
+
+// --- friends, teams, team challenges ------------------------------------
+// Players per team (padel and tennis doubles need 2; football 5-a-side and up).
+define('TEAM_MIN_MEMBERS', feature_int('WAGTI_TEAM_MIN', 2, 1, 11));
+// Both teams book a challenge as one group booking (at most GROUP_MAX_PLAYERS, 20).
+define('TEAM_MAX_MEMBERS', feature_int('WAGTI_TEAM_MAX', 10, 2, 10));
+// Teams per player, and friends shown at once.
+define('TEAMS_PER_PLAYER', feature_int('WAGTI_TEAMS_PER_PLAYER', 5, 1, 20));
+// Points in the team ranking.
+const TEAM_POINTS = ['win' => 3, 'draw' => 1, 'loss' => 0];
+const REPORT_REASONS = ['abuse' => 'Rude or abusive', 'no_show' => 'Did not show up', 'fake' => 'Fake account', 'unsafe' => 'Unsafe behaviour', 'other' => 'Something else'];
