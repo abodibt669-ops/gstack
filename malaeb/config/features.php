@@ -87,3 +87,15 @@ define('NUMBERS_WEEKS', feature_int('WAGTI_NUMBERS_WEEKS', 8, 2, 52));
 define('NUMBERS_EMPTY_PERCENT', feature_int('WAGTI_NUMBERS_EMPTY_PERCENT', 25, 1, 100));
 define('NUMBERS_DAY_FROM', feature_int('WAGTI_NUMBERS_DAY_FROM', 6, 0, 23));
 define('NUMBERS_DAY_TO', feature_int('WAGTI_NUMBERS_DAY_TO', 24, 1, 24));
+
+// --- the player card --------------------------------------------------
+// A photo can be at most this big as uploaded (php.ini's upload_max_filesize
+// must allow it too; XAMPP's default is 2M), and is kept as a square JPEG of
+// PHOTO_SIZE pixels.
+define('PHOTO_MAX_BYTES', feature_int('WAGTI_PHOTO_MAX_KB', 2048, 100, 10240) * 1024);
+define('PHOTO_SIZE', feature_int('WAGTI_PHOTO_SIZE', 480, 160, 1024));
+// The line about yourself, at most this many characters.
+const CARD_BIO_MAX = 120;
+// Ages a card accepts (from the birth date).
+const CARD_AGE_MIN = 8;
+const CARD_AGE_MAX = 90;
