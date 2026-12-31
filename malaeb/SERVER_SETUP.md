@@ -38,7 +38,9 @@ registration fails with a fatal error, and without curl live payments fail.
   ratings, points), `009_player_requests.sql` («ناقصنا لاعب», needs 005 and 008),
   `010_tournaments.sql` (tournaments), `011_refunds.sql` (the refund policy),
   `012_booking_extras.sql` (extras with a booking), `013_email_codes.sql` (codes by email),
-  `014_player_card_details.sql` (photo, age, foot/hand and a line on the player card).
+  `014_player_card_details.sql` (photo, foot/hand and a line on the player card),
+  `015_player_skills.sql` (six skill ratings per sport; also removes any birth date kept by an
+  earlier copy of 014).
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).

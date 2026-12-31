@@ -136,22 +136,33 @@ a rule can only lower the price. The booking page lists them and its estimate
 uses them.
 
 ## Player cards, ratings and points
-Every player has a card (`player.php`, "My card" in the menu), laid out like a
-sports-game player card in Wagti's own design: a big overall number with the
-position and sport beside it, the photo in the middle, the first name, district,
-then small numbers (matches, rating, points, ratings, and age and foot/hand if
-shown), the sports with level, and a line about the player. The player picks
-which sports they play; only those get a position and level.
+Every player has a card (`player.php`, "My card" in the menu), the same idea as
+a player card in a football game, drawn in Wagti's own design and colours: the
+overall number with the position and sport at the top, a big photo, the first
+name, and six skill numbers below. The player picks which sports they play;
+only those get a position and level, and the first one picked leads the card.
 
-**The numbers come from Wagti, not from what the player types.** The overall
-number (1-99) is the average rating from other players (up to 90) plus matches
-played (up to 9 more): 5 stars and 45 matches is 99. Until 3 people have rated
-the player, the card says **New** instead of a number.
+**The numbers come from the people who played with the player**, never from
+what the player types. After a match, its players rate each other on six skills
+of that sport, 1 to 5 each (`rate.php`):
+
+| Sport | The six skills |
+|---|---|
+| Football | pace, shooting, passing, dribbling, defending, physical (السرعة، التسديد، التمرير، المراوغة، الدفاع، البدنية) |
+| Padel | serve, volley, smash, wall play, positioning, stamina |
+| Basketball | scoring, passing, dribbling, defending, rebounding, athleticism |
+| Volleyball | serve, reception, setting, attack, block, defending |
+| Tennis | serve, forehand, backhand, volley, movement, consistency |
+
+A skill number is that skill's average score on a 1-99 scale (5 is 99, 4 is 79,
+3 is 59); the overall number is the average of the six. Until 3 people have
+rated the player in that sport, the card says **New** and shows no numbers. A
+rating counts only with all six skills; nobody sees who gave which score. The
+card keeps **no age**.
 
 **Optional, and each one only shown to others if the player ticks it:** a photo,
-the age (from the birth date; the date itself is never shown), the stronger foot
-or hand, and a line about themselves. The photo and age start hidden. On your
-own card, what others don't see has a dashed outline.
+the stronger foot or hand, and a line about themselves. The photo starts hidden.
+On your own card, what others don't see has a dashed outline.
 
 **Photos** are checked and remade before they are kept: a real JPEG, PNG or WebP
 (by content), at most 2 MB, not tiny and not huge in pixels; turned the right
@@ -159,16 +170,16 @@ way up, cropped square, and re-encoded as a new 480-pixel JPEG, which removes
 all metadata including the location. They are kept under random names in
 `uploads/players/`, which the web server never serves; `player_photo.php` sends
 a photo only to a signed-in player, and to anyone but its owner only if shown.
-Needs `migrations/014_player_card_details.sql`.
+Needs `migrations/014_player_card_details.sql` and `015_player_skills.sql`.
 
 **What other players see on a card**, to confirm before launch: first name,
 district, sports with position and level, open to invites or not, matches
-played, points, the overall number and average rating once 3 people have rated
-them (with how many), and the photo, age, foot/hand and line about them only if
-ticked. Never their surname, birth date, phone, email, or who gave which rating.
+played, points, the overall and skill numbers once 3 people have rated them,
+and the photo, foot/hand and line about them only if ticked. Never their
+surname, phone, email, or who gave which score.
 
-After a match, its players (the booker, and everyone who paid a share of a
-group booking) rate each other 1-5 stars from My Bookings, for 7 days.
+The rating is open to a match's players (the booker, and everyone who paid a
+share of a group booking) from My Bookings, for 7 days after it.
 
 Points belong to each player, not to a team: every match played earns points,
 whatever team it was with. Points can pay part of that player's own share of a
@@ -302,7 +313,7 @@ The numbers page:
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
-`014_player_card_details.sql`); until one has run, that feature
+`014_player_card_details.sql`, `015_player_skills.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 
