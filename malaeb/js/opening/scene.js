@@ -8,24 +8,28 @@
 //   <Sport>/p/  tall screens      <Sport>/w/  wide screens
 //   <Sport>/t/  the same court from all round, turned by hand
 //   <Sport>/c/  the clock of twelve courts, seen straight from above
-// Pictures 0-52 go down to the ball, 53-64 up over the court, 65-76 through the
-// opening in it (see-through, the clock lies below), 77-111 down to your court.
-// The clock's hands, the ball and the light rings are drawn live between them.
+// Pictures 0-52 go down to the ball. There the court opens around it and the ball
+// drops straight into the clock (72-76 are the walls of that opening, see-through).
+// 77-111 go down to your court. 53-71 are not used.
+// The clock's hands, the ball and the light rings are drawn live between them, and
+// setHour(21) says which hour the hands stop at: that hour's court is the one we land on.
 //
 // Only the sport on screen is downloaded: its first picture at once, then a
 // rough pass over the whole move (every 4th), the clock, and the ones between.
 // Changing sport cross-fades to the new court and drops what the old one still
 // had on its way, so one sport is in memory at a time.
 //
-// startScene(stage, { onFrame(progress, hour), onReady, onLost }) returns
-// { canvas, setSport, setProgress, wake, view, unview, stop, ... }.
+// startScene(stage, { onFrame(progress, hour), onReady, onLost, still }) returns
+// { canvas, setSport, setHour, setProgress, wake, view, unview, stop, ... }.
+// With still (a point of the move, 0 to 1) it draws only that moment, from the
+// clock's pictures: the still clock shown when motion is reduced.
 function startScene(stage, opt) {
   "use strict";
   opt = opt || {};
   const FRAMES = 112, TURNS = 48, PI = Math.PI, TAN = Math.tan(21 * PI / 180);
-  // where the scroll (0 to 1) meets the film
-  const CUTS = [[0.035, 0], [0.24, 52], [0.31, 64], [0.39, 76]], LAND = [[0.72, 77], [0.97, 111]];
-  const REAL = [...Array(FRAMES).keys()].filter((i) => i <= 36 ? i % 4 === 0 : i < 43 ? i % 2 === 0 : i <= 52 || (i >= 64 && i <= 77) ? true : i < 64 ? i % 2 === 0 : i < 91 ? (i - 77) % 3 === 0 : i < 98 ? i % 2 === 1 : i === 111 || i % 2 === 0);
+  // where in the scroll (0 to 1) each part runs
+  const FILM = [0.035, 0.27], DIVE = [0.27, 0.4], SWEEP = [0.37, 0.53], ZOOM = [0.54, 0.67], LAND = [0.67, 0.95];
+  const REAL = [...Array(FRAMES).keys()].filter((i) => i <= 36 ? i % 4 === 0 : i < 43 ? i % 2 === 0 : i <= 52 ? true : i < 77 ? false : i < 91 ? (i - 77) % 3 === 0 : i < 98 ? i % 2 === 1 : i === 111 || i % 2 === 0);
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
   const ss = (x, a, b) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const line = (keys, x, i = 0, o = 1) => { let k = 1; while (k < keys.length - 1 && x > keys[k][i]) k++; const A = keys[k - 1], B = keys[k]; return lerp(A[o], B[o], clamp((x - A[i]) / (B[i] - A[i]))); };
@@ -33,75 +37,85 @@ function startScene(stage, opt) {
   canvas.setAttribute("aria-hidden", "true"); stage.prepend(canvas);
 
   // ---- pictures ----
-  // The first picture comes by itself, so the page opens at once. The rest come
-  // as a rough pass over the whole move first and then the pictures between, at
-  // most six at a time.
+  // One file each, at most six on their way at a time, in this order: the first
+  // picture by itself (the page opens at once), a rough pass over the whole move,
+  // the clock, then the pictures between. The ring of the court viewer: even, then odd.
   const PACKS = { film: [(i) => i % 4 === 0, (i) => i % 4 === 2, (i) => i % 2 === 1], t: [(i) => i % 2 === 0, (i) => i % 2 === 1] };
-  const CLOCK = ["base", "h7", "h8", "h9", "h10", "near", "ball"], reels = {};
+  const unused = (r, i) => r.kind !== "t" && i > 52 && i < 72;
+  const wanted = () => ["base", "ring", "mine", "ball", ...[3, 2, 1, 0].map((k) => "h" + (((Math.floor(hourTo) - k + 11) % 12) + 1))], reels = {};
+  let hourTo = 22;                                          // where the hands stop, 0 to 24
   const pad = (i) => String(i).padStart(3, "0");
   function reel(name, kind) {
     const id = `${name}/${kind}`; if (reels[id]) return reels[id];
     const n = kind === "t" ? TURNS : FRAMES;
-    return reels[id] = { id, name, n, kind, clock: {}, pics: Array.from({ length: n }, () => new Image()), started: false, live: true };
+    return reels[id] = { id, name, n, kind, clock: {}, pics: Array.from({ length: n }, () => new Image()), started: false, live: true, queue: [], busy: 0, first: null, told: null };
   }
   const arrive = (m) => { m.ready = true; dirty = true; wakeUp(); };
-  function fetchReel(r, onFirst) {
-    if (r.started) return; r.started = true;
-    const queue = [];
-    if (r.kind === "t") { for (const inPack of PACKS.t) for (let i = 0; i < r.n; i++) if (inPack(i)) queue.push(i); }
-    else {
-      queue.push(0);
-      PACKS.film.forEach((inPack, k) => { if (k === 1) queue.push(...CLOCK); for (let i = 1; i < r.n; i++) if (inPack(i)) queue.push(i); });
+  function pump(r) {
+    while (r.live && r.busy < 6 && r.queue.length) {
+      const [m, path] = r.queue.shift(), first = m === r.first;
+      r.busy++; m.decoding = "async";
+      m.onload = () => { r.busy--; if (!r.live) return; arrive(m); if (first) r.told?.(true); pump(r); };
+      m.onerror = () => { r.busy--; if (!r.live) return; if (first) r.told?.(false); pump(r); };
+      m.src = Courts.url(path);
     }
-    const first = queue[0]; let busy = 0;
-    const next = () => {
-      while (r.live && busy < 6 && queue.length) {
-        const q = queue.shift(), isClock = typeof q === "string", m = isClock ? (r.clock[q] = new Image()) : r.pics[q];
-        busy++; m.decoding = "async";
-        m.onload = () => { busy--; if (!r.live) return; arrive(m); if (q === first) onFirst?.(true); next(); };
-        m.onerror = () => { busy--; if (!r.live) return; if (q === first) onFirst?.(false); next(); };
-        m.src = Courts.url(isClock ? `${r.name}/c/${q === "base" ? r.kind : q}.webp` : `${r.id}/${pad(q)}.webp`);
-      }
-    };
-    next();
-    r.stop = () => { r.live = false; queue.length = 0; for (const m of [...r.pics, ...Object.values(r.clock)]) if (!m.ready) m.removeAttribute("src"); };
   }
+  // the clock's pictures for the hour the hands stop at (asked for again when it changes, first in line)
+  function fetchClock(r, soon) {
+    const add = [];
+    for (const n of wanted()) if (!r.clock[n]) { const m = r.clock[n] = new Image(); add.push([m, `${r.name}/c/${n === "base" ? r.kind : n}.webp`]); }
+    if (soon) r.queue.unshift(...add); else r.queue.push(...add);
+    return add;
+  }
+  function fetchReel(r, onFirst) {
+    if (r.started) return; r.started = true; r.told = onFirst || null;
+    if (opt.still) { const add = fetchClock(r); r.first = r.clock.base; pump(r); return add; }
+    const each = (inPack) => { for (let i = 0; i < r.n; i++) if (inPack(i) && !unused(r, i) && !(r.kind !== "t" && i === 0)) r.queue.push([r.pics[i], `${r.id}/${pad(i)}.webp`]); };
+    if (r.kind === "t") { PACKS.t.forEach(each); r.first = r.pics[0]; }
+    else { r.first = r.pics[0]; r.queue.push([r.pics[0], `${r.id}/000.webp`]); PACKS.film.forEach((inPack, k) => { if (k === 1) fetchClock(r); each(inPack); }); }
+    pump(r);
+  }
+  function stopReel(r) { r.live = false; r.queue.length = 0; for (const m of [...r.pics, ...Object.values(r.clock)]) if (!m.ready) m.removeAttribute("src"); }
   function near(r, f) {                                     // the closest picture that has arrived
-    const i = Math.round(f); if (i > 64 && i < 77) { for (let d = 0; d < 12; d++) for (const k of [i - d, i + d]) if (k > 64 && k < 77 && r.pics[k].ready) return k; return -1; }
-    for (let d = 0; d < r.n; d++) { if (r.pics[i - d]?.ready) return i - d; if (r.pics[i + d]?.ready) return i + d; } return -1;
+    const i = Math.round(f), wall = (k) => r.kind !== "t" && k > 52 && k < 77, ok = (k) => r.pics[k]?.ready && wall(k) === wall(i);
+    for (let d = 0; d < r.n; d++) { if (ok(i - d)) return i - d; if (ok(i + d)) return i + d; } return -1;
   }
-  function drop(r) { r.stop?.(); for (const k in reels) if (reels[k] === r) delete reels[k]; }
+  function drop(r) { stopReel(r); for (const k in reels) if (reels[k] === r) delete reels[k]; }
 
-  let sport = null, old = null, oldName = null, fade = 1, target = 0, shown = 0, idle = 0, viewing = null, awake = true, dirty = true, raf = 0, last = 0, told = false;
+  let sport = null, old = null, oldName = null, fade = 1, target = 0, shown = 0, idle = 0, viewing = null, awake = true, dirty = true, raf = 0, last = 0;
   const kind = () => (stage.clientWidth > stage.clientHeight ? "w" : "p");
   const box = () => (viewing ? viewing.el : stage);
-  const filmFrame = (p) => (p < 0.5 ? line(CUTS, p) : line(LAND, p));
-  const scrollAt = (f) => (f < 76.5 ? line(CUTS, f, 1, 0) : line(LAND, f, 1, 0));
-  const hourAt = (p) => lerp(7, 10, ss(p, 0.49, 0.625));
+  const part = (p, [a, b]) => clamp((p - a) / (b - a));
+  const filmFrame = (p) => (p <= DIVE[0] ? part(p, FILM) * 52 : p < LAND[0] ? 72 + part(p, DIVE) * 4 : 77 + part(p, LAND) * 34);
+  const scrollAt = (f) => (f < 53 ? lerp(FILM[0], FILM[1], f / 52) : lerp(LAND[0], LAND[1], (f - 77) / 34));
+  const hourAt = (p) => hourTo - 3 * (1 - ss(p, ...SWEEP));
 
   function size() {
     const b = box(), dpr = Math.min(devicePixelRatio || 1, 2); canvas.width = Math.round(b.clientWidth * dpr); canvas.height = Math.round(b.clientHeight * dpr); dirty = true;
   }
-  function paint(r, f, alpha) {
+  function paint(r, f, alpha, zoom = 1) {
     const i = near(r, f); if (i < 0) return false;
-    const m = r.pics[i], W = canvas.width, H = canvas.height, s = Math.max(W / m.naturalWidth, H / m.naturalHeight), w = m.naturalWidth * s, h = m.naturalHeight * s;
+    const m = r.pics[i], W = canvas.width, H = canvas.height, s = Math.max(W / m.naturalWidth, H / m.naturalHeight) * zoom, w = m.naturalWidth * s, h = m.naturalHeight * s;
     g.globalAlpha = alpha; g.drawImage(m, (W - w) / 2, (H - h) / 2, w, h); g.globalAlpha = 1;
     r.pics[i + 1]?.ready && r.pics[i + 1].decode?.().catch(() => {}); return true;
   }
   // ---- the clock ----
   // Everything is measured in metres on the ground, seen from straight above:
-  // the courts stand on a ring of 57 m, and the ten o'clock one is yours.
-  const RING = 57, MINE = 10 / 12 * 2 * PI, still = { px: 5.6 };
+  // the courts stand on a ring of 57 m, and the one the hour hand stops at is yours.
+  const RING = 57, still = { px: 5.6 };
+  function mine() {     // its angle on the dial, and the shorter way to turn it upright
+    const at = (Math.floor(hourTo) % 12) / 12 * 2 * PI, flip = Math.cos(at) < -0.01, up = flip ? at - PI : at > PI ? at - 2 * PI : at; return { at, flip, up };
+  }
   function clockView(name, p) {
     const c = Courts.list[name], W = canvas.width, H = canvas.height, tall = H >= W, asp = W / H, side = tall ? W : H;
     const pic = tall ? 1560 / 720 : 720 / 1280, filmH = Math.max(H, W * pic);                 // the film covers the canvas
-    const landing = c.fall[tall ? "p" : "w"], f = clamp(line(LAND, p) - 77, 0, landing.length - 1), i = Math.min(landing.length - 2, Math.floor(f));
+    const landing = c.fall[tall ? "p" : "w"], f = clamp(filmFrame(Math.max(p, LAND[0])) - 77, 0, landing.length - 1), i = Math.min(landing.length - 2, Math.floor(f));
     const end = filmH / Math.exp(lerp(Math.log(landing[i]), Math.log(landing[i + 1]), f - i));  // the scale the film lands at
-    const rest = side / 162, t = clamp((p - 0.625) / 0.095), e = Math.sin(t * PI / 2) * 0.35 + t * 0.65;
-    const far = rest / line([[0.3, 1.32], [0.37, 1.2], [0.47, 1], [0.625, 0.94]], p);
+    const rest = side / 162, t = part(p, ZOOM), e = Math.sin(t * PI / 2) * 0.35 + t * 0.65, me = mine();
+    const far = rest / line([[DIVE[0], 1.34], [0.34, 1.16], [0.42, 1], [ZOOM[0], 0.94]], p);
     const S = t > 0 ? Math.exp(lerp(Math.log(rest / 0.94), Math.log(end), e)) : far, k = t > 0 ? (1 / (rest / 0.94) - 1 / S) / (1 / (rest / 0.94) - 1 / end) : 0;
-    const alt = H / S / 2 / TAN, turn = t > 0 ? lerp(0.1, 2 * PI - MINE, ss(t, 0, 1)) : 0.1 * ss(p, 0.47, 0.625);
-    return { S, alt, turn, x: Math.sin(MINE) * RING * clamp(k), y: Math.cos(MINE) * RING * clamp(k), t, tall, side, asp };
+    const alt = H / S / 2 / TAN, lean = me.up > 0 ? -0.1 : 0.1, turn = t > 0 ? lerp(lean, -me.up, ss(t, 0, 1)) : lean * ss(p, DIVE[1], ZOOM[0]);
+    return { S, alt, turn, me, x: Math.sin(me.at) * RING * clamp(k), y: Math.cos(me.at) * RING * clamp(k), t, tall, side, asp };
   }
   let hands = null;
   function handSprites() {     // lit bars with a metal edge, drawn once
@@ -121,16 +135,20 @@ function startScene(stage, opt) {
     const put = (m, x, y, size, a) => { if (m?.ready && a > 0.004) { g.globalAlpha = a * alpha; g.drawImage(m, x - size / 2, -y - size / 2, size, size); } };
     g.save(); g.fillStyle = "#040506"; g.globalAlpha = alpha; g.fillRect(0, 0, W, H); g.translate(W / 2, H / 2); g.rotate(v.turn); g.scale(S, S); g.translate(-v.x, v.y);
     const bw = base.naturalWidth / still.px, bh = base.naturalHeight / still.px; g.drawImage(base, -bw / 2, -bh / 2, bw, bh);
-    for (const h of [7, 8, 9, 10]) { const on = clamp(1 - Math.abs(hour - h) * 1.15), a = h / 12 * 2 * PI; put(pics["h" + h], Math.sin(a) * 49, Math.cos(a) * 49, 62, on * on * (3 - 2 * on)); }
-    put(pics.near, Math.sin(MINE) * RING, Math.cos(MINE) * RING, 64, ss(S * 162 / v.side, 1.25, 2.4));
-    const show = ss(p, 0.3, 0.36) * (1 - ss(p, 0.632, 0.66));
+    const zoom = S * 162 / v.side, sharp = pics.ring; if (sharp?.ready && zoom > 1.12) { g.globalAlpha = alpha * ss(zoom, 1.12, 1.7); const w = sharp.naturalWidth / 11.2; g.drawImage(sharp, -w / 2, -w / 2, w, w); g.globalAlpha = alpha; }
+    const lit = (h) => { const d = Math.abs(((hour - h) % 12 + 18) % 12 - 6), on = clamp(1 - d * 1.15); return on * on * (3 - 2 * on); };
+    for (let h = 1; h < 13; h++) { const a = h / 12 * 2 * PI; put(pics["h" + h], Math.sin(a) * 49, Math.cos(a) * 49, 62, lit(h) * (1 - ss(zoom, 1.5, 2.6))); }
+    // your court takes the place of whatever stands at its hour, at rest until the hand comes
+    if (pics.mine?.ready) { const on = Math.max(lit(Math.floor(hourTo) % 12 + (hourTo % 1)), v.t > 0 ? 1 : 0); g.save(); g.rotate(v.me.at); g.translate(0, -RING); g.globalAlpha = alpha; g.drawImage(pics.mine, -20.5, -20.5, 41, 41); g.restore(); if (on < 0.99) shade(v.me.at, 0.66 * (1 - on) * alpha); }
+    const show = ss(p, DIVE[0] + 0.03, DIVE[1] - 0.03) * (1 - ss(p, ZOOM[0] + 0.005, ZOOM[0] + 0.035));
     if (show > 0.004) { const { hour: a, min: b } = hands || handSprites(); for (const [q, turn] of [[a, hour / 12], [b, hour % 1]]) { g.save(); g.rotate(turn * 2 * PI); g.globalAlpha = show * alpha; g.drawImage(q.c, -q.w / 2, -q.len - q.pad, q.w, q.h); g.restore(); } }
     g.restore();
-    drawRings(v, p, c.light, alpha); drawBall(pics.ball, v, p, c, film, alpha); g.globalAlpha = 1; return true;
+    drawRings(v, p, c.light, alpha); if (p >= DIVE[1]) drawBall(pics.ball, v, p, name, film, alpha); g.globalAlpha = 1; return true;
   }
+  function shade(at, a) { g.fillStyle = `rgba(4,5,6,${a})`; g.globalAlpha = 1; const u = 14.8 / 180 * PI; g.beginPath(); g.arc(0, 0, 75.4, at - PI / 2 - u, at - PI / 2 + u); g.arc(0, 0, 39.2, at - PI / 2 + u, at - PI / 2 - u, true); g.closePath(); g.fill(); }
   // Rings of light the camera falls through, each at its own height.
   function drawRings(v, p, colour, alpha) {
-    const a = ss(p, 0.3, 0.34) * (1 - ss(p, 0.42, 0.49)); if (a < 0.004) return;
+    const a = ss(p, 0.29, 0.32) * (1 - ss(p, 0.385, 0.43)); if (a < 0.004) return;
     const high = 162 * 1.3 * canvas.height / v.side / 2 / TAN; g.save(); g.globalCompositeOperation = "lighter"; g.translate(canvas.width / 2, canvas.height / 2);
     for (let i = 0; i < 7; i++) {
       const y = high * (1 - 0.05 * (i + 1)), d = v.alt - y; if (d < 2) continue;
@@ -141,23 +159,43 @@ function startScene(stage, opt) {
     g.restore();
   }
   // The ball drops through the opening, settles in the middle of the clock, then rolls to your court.
-  function drawBall(m, v, p, c, film, alpha) {
-    if (!m?.ready || p < 0.312) return;
-    const W = canvas.width, H = canvas.height, [bx, by, br] = c.ball, go = ss(p, 0.62, 0.7), tx = Math.sin(MINE) * RING + bx * Math.cos(MINE) + by * Math.sin(MINE), ty = Math.cos(MINE) * RING - bx * Math.sin(MINE) + by * Math.cos(MINE);
-    const x = lerp(0, tx, go) - v.x, y = lerp(0, ty, go) - v.y, cs = Math.cos(v.turn), sn = Math.sin(v.turn), sx = W / 2 + (x * cs + y * sn) * v.S, sy = H / 2 - (y * cs - x * sn) * v.S;
-    const drop = clamp((p - 0.4) / 0.085), hop = p > 0.485 && p < 0.53 ? Math.abs(Math.sin((p - 0.485) / 0.045 * PI)) * 7 * (1 - (p - 0.485) / 0.045) : 0;
-    const settled = Math.exp(lerp(Math.log(5.5), Math.log(br), ss(p, 0.63, 0.715))) * v.S;
-    let rad = p < 0.485 ? Math.exp(line([[0.312, Math.log(c.start * v.side)], [0.34, Math.log(0.05 * v.side)], [0.385, Math.log(0.105 * v.side)], [0.485, Math.log(settled)]], p)) : settled * (1 + hop * 0.035);
-    const low = p < 0.485 ? drop ** 2 : 1, a = alpha * (1 - ss(film, 77.5, 80));
-    if (low > 0.02) { g.globalAlpha = a * 0.75 * low; const s = g.createRadialGradient(sx + rad * 0.12, sy + rad * 0.2, rad * 0.5, sx + rad * 0.12, sy + rad * 0.2, rad * (1.55 + hop * 0.12)); s.addColorStop(0, "rgba(0,0,0,.95)"); s.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = s; g.beginPath(); g.arc(sx, sy, rad * 2.6, 0, 2 * PI); g.fill(); }
-    const spin = (p - 0.3) * 150 + go * 26, i = ((Math.floor(spin) % 24) + 24) % 24, box = rad * 240 / 218 * 2; g.globalAlpha = a; g.save(); g.translate(sx, sy); g.rotate(v.turn);
-    g.drawImage(m, (i % 6) * 200, Math.floor(i / 6) * 200, 200, 200, -box / 2, -box / 2, box, box); g.restore();
+  function closeUp(name) { const W = canvas.width, H = canvas.height, tall = H >= W, [y, r] = Courts.list[name].close[tall ? "p" : "w"], iw = tall ? 720 : 1280, ih = tall ? 1560 : 720, s = Math.max(W / iw, H / ih); return { x: W / 2, y: H / 2 + (y - 0.5) * ih * s, r: r * ih * s }; }
+  function drawBall(m, v, p, name, film, alpha) {
+    if (!m?.ready || p < DIVE[0]) return;
+    const W = canvas.width, H = canvas.height, [bx, by, br] = Courts.list[name].ball, go = ss(p, ZOOM[0], ZOOM[0] + 0.09), at = v.me.up, tx = Math.sin(v.me.at) * RING + bx * Math.cos(at) + by * Math.sin(at), ty = Math.cos(v.me.at) * RING - bx * Math.sin(at) + by * Math.cos(at);
+    const x = lerp(0, tx, go) - v.x, y = lerp(0, ty, go) - v.y, cs = Math.cos(v.turn), sn = Math.sin(v.turn), t = part(p, DIVE), from = closeUp(name), glide = 1 - ss(t, 0, 0.5);
+    const sx = W / 2 + (x * cs + y * sn) * v.S + (from.x - W / 2) * glide, sy = H / 2 - (y * cs - x * sn) * v.S + (from.y - H / 2) * glide;
+    const settled = Math.exp(lerp(Math.log(5.5), Math.log(br), ss(p, ZOOM[0] + 0.01, ZOOM[1] - 0.005))) * v.S, fall = Math.sin(t * PI / 2) ** 1.25;
+    const rad = t < 1 ? Math.exp(lerp(Math.log(from.r), Math.log(settled), fall)) : settled, low = ss(t, 0.55, 1), a = alpha * (1 - ss(film, 77.5, 80)) * (t < 1 ? ss(t, 0, 0.02) : 1);
+    if (low > 0.02) { g.globalAlpha = a * 0.75 * low; const s = g.createRadialGradient(sx + rad * 0.12, sy + rad * 0.2, rad * 0.5, sx + rad * 0.12, sy + rad * 0.2, rad * 1.55); s.addColorStop(0, "rgba(0,0,0,.95)"); s.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = s; g.beginPath(); g.arc(sx, sy, rad * 2.6, 0, 2 * PI); g.fill(); }
+    const spin = t * 17 + go * 26, i = ((Math.floor(spin) % 24) + 24) % 24, box = rad * 240 / 218 * 2 * (t < 1 ? lerp(0.96, 1, ss(t, 0.2, 0.4)) : 1); g.save(); g.translate(sx, sy); g.rotate(v.turn);
+    g.globalAlpha = a; g.drawImage(m, (i % 6) * 200, Math.floor(i / 6) * 200, 200, 200, -box / 2, -box / 2, box, box); g.restore(); return { x: sx, y: sy, r: rad };
   }
-  // One moment of the journey: the film, the clock, or the clock seen through the film.
+  // How the ball sits in picture 52, and that ball itself, cut out of the film, so the first moment of the fall is the same ball.
+  function cutBall(r, name, b, a) {
+    const i = near(r, 52), m = r.pics[i]; if (i !== 52 || a < 0.004) return; const from = closeUp(name), k = b.r / from.r, w = m.naturalWidth * Math.max(canvas.width / m.naturalWidth, canvas.height / m.naturalHeight), h = w * m.naturalHeight / m.naturalWidth;
+    g.save(); g.beginPath(); g.arc(b.x, b.y, b.r * 0.985, 0, 2 * PI); g.clip(); g.globalAlpha = a; g.translate(b.x, b.y); g.scale(k, k); g.drawImage(m, canvas.width / 2 - from.x - w / 2, canvas.height / 2 - from.y - h / 2, w, h); g.restore();
+  }
+  // The court opens around the ball, and the clock lies below.
+  function drawDive(r, name, p, alpha) {
+    const t = part(p, DIVE), from = closeUp(name), c = Courts.list[name], W = canvas.width, H = canvas.height, all = Math.hypot(W, H) / 2 + Math.abs(from.y - H / 2) + 4;
+    if (!r.clock.base?.ready || !paint(r, 52, alpha, 1 + 0.16 * t * t)) return drawClock(r, name, p, alpha) || paint(r, 52, alpha);
+    const q = ss(t, 0, 0.78), R = lerp(from.r * 1.05, Math.max(all, from.r * 1.6) * 1.12, q ** 1.5), rim = Math.max(2, R * 0.022);
+    g.save(); g.beginPath(); g.arc(from.x, from.y, R, 0, 2 * PI); g.clip(); drawClock(r, name, p, alpha * ss(t, 0, 0.035)); paint(r, H >= W ? 73 + t * 3 : 75 + t, alpha * ss(t, 0.02, 0.14) * (1 - ss(t, 0.6, 0.95))); g.restore();
+    const b = drawBall(r.clock.ball, clockView(name, p), p, name, 72, alpha); if (b) cutBall(r, name, b, alpha * (1 - ss(t, 0.14, 0.32)));
+    const a = alpha * ss(t, 0, 0.08) * (1 - ss(t, 0.7, 0.9)); g.save(); g.globalCompositeOperation = "lighter";
+    for (const [k, o, col] of [[14, 0.035, c.light], [9, 0.06, c.light], [5, 0.12, c.light], [2.6, 0.25, c.light], [1, 0.95, "#fff"]]) { g.globalAlpha = a * o; g.strokeStyle = col; g.lineWidth = rim * k; g.beginPath(); g.arc(from.x, from.y, R, 0, 2 * PI); g.stroke(); }
+    g.restore(); g.globalAlpha = 1; return true;
+  }
+  // One moment of the journey: the film, the opening, the clock, or the clock giving way to your court.
   function draw(r, name, p, alpha) {
-    const f = filmFrame(p); let ok = false;
-    if (p > 0.312 && p < 0.5 * (LAND[0][0] + LAND[1][0])) { const over = p < 0.5 ? 1 : ss(f, 77, 80.5); if (p < 0.5 || over < 1) ok = drawClock(r, name, p, alpha); if (p < 0.5 ? f < 75.99 : over > 0) ok = paint(r, f, alpha * over) || ok; return ok; }
-    return paint(r, f, alpha);
+    const f = filmFrame(p);
+    if (p <= DIVE[0]) return paint(r, f, alpha);
+    if (p < DIVE[1]) return drawDive(r, name, p, alpha);
+    const over = p < LAND[0] ? 0 : ss(f, 77, 80.5); let ok = false;
+    if (over < 1) ok = drawClock(r, name, p, alpha);
+    if (over > 0 || !ok) ok = paint(r, Math.max(f, 77), alpha * (ok ? over : 1)) || ok;
+    return ok;
   }
   function frame(now) {
     raf = 0; const dt = Math.min(80, now - last || 16); last = now; let more = false;
@@ -166,14 +204,14 @@ function startScene(stage, opt) {
       const r = viewing.reel, a = ((viewing.a % r.n) + r.n) % r.n; paint(r, Math.floor(a) % r.n, 1);
     } else if (sport) {                                     // (no sport yet: only the court viewer)
       // Ease after the finger; once it rests, settle on the nearest fully rendered view.
-      let goal = target; idle = Math.abs(goal - shown) < 0.012 ? idle + dt : 0;
-      if (idle > 140 && (goal < CUTS[3][0] || goal > LAND[0][0])) { const f = filmFrame(goal), n = REAL.reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a)); goal = goal < CUTS[0][0] || goal > LAND[1][0] ? goal : scrollAt(n); }
+      let goal = opt.still || target; if (opt.still) shown = goal; idle = Math.abs(goal - shown) < 0.012 ? idle + dt : 0;
+      if (idle > 140 && (goal < DIVE[0] || goal > LAND[0])) { const f = filmFrame(goal), n = REAL.reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a)); goal = goal < FILM[0] || goal > LAND[1] ? goal : scrollAt(n); }
       const step = (goal - shown) * (1 - Math.exp(-dt / (idle > 140 ? 170 : 75)));
       if (Math.abs(goal - shown) > 0.0001) { shown += step; more = true; } else shown = goal;
       if (idle <= 140) more = true;
-      const mine = reel(sport, kind());
-      if (fade < 1) { if (near(mine, filmFrame(shown)) >= 0) fade = Math.min(1, fade + dt / 520); more = true; }   // wait for the new court's first picture
-      const ok = fade < 1 && old ? (draw(old, oldName, shown, 1), draw(mine, sport, shown, fade * fade * (3 - 2 * fade))) : draw(mine, sport, shown, 1);
+      const film = reel(sport, kind());
+      if (fade < 1) { if (opt.still ? film.clock.base?.ready : near(film, filmFrame(shown)) >= 0) fade = Math.min(1, fade + dt / 520); more = true; }   // wait for the new court's first picture
+      const ok = fade < 1 && old ? (draw(old, oldName, shown, 1), draw(film, sport, shown, fade * fade * (3 - 2 * fade))) : draw(film, sport, shown, 1);
       if (!ok && fade >= 1 && old) draw(old, oldName, shown, 1);
       if (ok && fade >= 1 && old) { drop(old); old = null; }   // one sport in memory at a time, so a phone doesn't fill up
     }
@@ -182,6 +220,7 @@ function startScene(stage, opt) {
   }
   function wakeUp() { if (awake && !raf) raf = requestAnimationFrame(frame); }
 
+  let told = false;
   function setSport(name, instant) {
     if (!Courts.list[name]) return;
     if (name === sport && reels[`${name}/${kind()}`]) return;
@@ -201,6 +240,8 @@ function startScene(stage, opt) {
   return {
     canvas, setSport, get sport() { return sport; },
     ready: (name) => new Promise((ok) => { const m = reel(name, kind()).pics[0]; if (m.ready) ok(); else { m.addEventListener("load", ok, { once: true }); m.addEventListener("error", ok, { once: true }); } }),
+    // the hour the hands stop at, 0 to 24, halves allowed
+    setHour(h) { if (h === hourTo || !(h >= 0 && h <= 24)) return; hourTo = h; const r = sport && reels[`${sport}/${kind()}`]; if (r?.clock.base) { fetchClock(r, true); pump(r); } dirty = true; wakeUp(); },
     wake(on) { awake = on; if (on) { last = 0; wakeUp(); } },
     setProgress(p, jump) { target = clamp(p); idle = 0; if (jump) shown = target; wakeUp(); },
     // One court, turned by hand, inside another element.

@@ -3,8 +3,8 @@
 //  opening_frames.php — the pictures for the opening, if they are there.
 //
 //  The opening is a filmed-looking camera move (js/opening/scene.js): the
-//  ball drops through the court, twelve courts turn into a clock that runs
-//  from 7 to 10 PM, then the camera comes down on your lit court. Each sport
+//  ball goes in, the clock of twelve courts comes up at once at the hour of
+//  the nearest free time, then the camera comes down on your lit court. Each sport
 //  has its own pictures, one file each, in img/opening/film/:
 //      <Sport>/p/000.webp ... 111.webp   the film, tall screens
 //      <Sport>/w/000.webp ... 111.webp   the film, wide screens
@@ -25,7 +25,9 @@
 defined('MALAEB') or exit('Direct access is not allowed.');
 
 const OPENING_FILM = ['p' => 112, 'w' => 112, 't' => 48];
-const OPENING_CLOCK = ['p', 'w', 'h7', 'h8', 'h9', 'h10', 'near', 'ball', 'still-p', 'still-w', 'close-p', 'close-w'];
+// The clock: its two shapes, the ball, the lit court, the ring and one
+// picture for each hour, so it can stand at the hour of the real next free time.
+const OPENING_CLOCK = ['p', 'w', 'ball', 'mine', 'ring', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11', 'h12'];
 
 function opening_frames(?string $dir = null): array {
     $dir ??= dirname(__DIR__) . '/img/opening/film';
