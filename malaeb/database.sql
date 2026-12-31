@@ -25,6 +25,7 @@ DROP TABLE IF EXISTS booking_credits;
 DROP TABLE IF EXISTS refunds;
 DROP TABLE IF EXISTS booking_extras;
 DROP TABLE IF EXISTS court_extras;
+DROP TABLE IF EXISTS player_skill_ratings;
 DROP TABLE IF EXISTS waitlist;
 DROP TABLE IF EXISTS group_shares;
 DROP TABLE IF EXISTS booking_groups;
@@ -322,11 +323,9 @@ CREATE TABLE player_profiles (
     -- The fuller card (migrations/014_player_card_details.sql): all optional,
     -- each shown to other players only if show_* says so.
     photo           CHAR(36) NULL DEFAULT NULL,
-    birth_date      DATE NULL DEFAULT NULL,
     preferred_side  ENUM('right','left','both') NULL DEFAULT NULL,
     bio             VARCHAR(160) NULL DEFAULT NULL,
     show_photo      TINYINT(1) NOT NULL DEFAULT 0,
-    show_age        TINYINT(1) NOT NULL DEFAULT 0,
     show_side       TINYINT(1) NOT NULL DEFAULT 1,
     show_bio        TINYINT(1) NOT NULL DEFAULT 1,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -512,4 +511,25 @@ CREATE TABLE booking_extras (
     unit_price DECIMAL(8,2) NOT NULL,
     PRIMARY KEY (booking_id, extra_id),
     CONSTRAINT fk_bextra_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE
+);
+
+-- After a match, the people who played rate each other on six skills of
+-- that sport (includes/players.php, PLAYER_SKILLS), 1 to 5 each. A card
+-- shows each skill's average, and its overall number is the average of the
+-- six, once RATING_MIN_SHOWN people have rated the player in that sport.
+-- Nobody sees who gave which score.
+CREATE TABLE player_skill_ratings (
+    skill_rating_id INT AUTO_INCREMENT PRIMARY KEY,
+    booking_id      INT NOT NULL,
+    rater_id        INT NOT NULL,
+    rated_id        INT NOT NULL,
+    sport           VARCHAR(20) NOT NULL,
+    skill           VARCHAR(20) NOT NULL,
+    score           TINYINT UNSIGNED NOT NULL,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_skill_rating (booking_id, rater_id, rated_id, skill),
+    INDEX idx_skill_rated (rated_id, sport),
+    CONSTRAINT fk_skill_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE,
+    CONSTRAINT fk_skill_rater FOREIGN KEY (rater_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_skill_rated FOREIGN KEY (rated_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
