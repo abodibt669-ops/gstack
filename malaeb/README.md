@@ -442,23 +442,37 @@ makes the late-cancel refunds whose time has passed.
 
 ## The opening
 The home page opens with a filmed camera move: a floodlit court at night stands
-in front of the name, then the scroll flies the camera down to the ball and up
-again over the pitch, then on to the real courts below. Each court card is a
-link to its booking page, shown first in a viewer you turn with a finger. Pick
-football, padel, basketball, volleyball or tennis to change the court.
+in front of the name. The scroll flies the camera down to the ball, which drops
+through the court onto a clock made of twelve courts. Its hands run from 7 to 10
+PM («وقتك. / Your time.», with the hour), then the camera comes down on your lit
+court («ملعبك. / Your court.») and the book button, then the real courts below.
+Each court card is a link to its booking page, shown first in a viewer you turn
+with a finger. Pick football, padel, basketball, volleyball or tennis to change
+the court.
 
-The move is pictures, rendered once per sport: `img/opening/frames/<sport>/`
-holds `phone/` and `wide/` (81 each, for tall and wide screens), `turn/` (48,
-the court from all round) and the masts cut out to stand in front of the name
-(`front-phone.webp`, `front-wide.webp`); `img/opening/` holds each sport's card
-picture and ball. `js/opening/frames.js` draws them on a canvas as you scroll.
-Only the sport on screen is downloaded: its first picture, then every 4th, then
-the ones between. `includes/opening_frames.php` counts the files and versions
-every address from them; the folder's `.htaccess` serves `.webp` only, cached for
-a year, so a new set reaches everyone at once. Every picture is a plain image
-from the site itself, so the Content-Security-Policy stays as strict as before.
-With motion reduced, or no scripts, the opening shows still pictures instead,
-and the court links still work.
+The move is pictures, rendered once per sport, one file each, in
+`img/opening/film/<Sport>/`: `p/` and `w/` (112 each, for tall and wide
+screens), `t/` (48, the court from all round) and `c/` (the clock: the dial for
+each shape, each hour lit, the near view, a 6x4 sprite of the ball turning, and
+the still pictures). Next to them sit the masts cut out to stand in front of the
+name (`front-<Sport>-p.webp`, `-w.webp`) and each sport's card picture and ball
+(`card-<Sport>.jpg`, `ball-<Sport>.jpg`). `js/opening/scene.js` draws them on a
+canvas as you scroll, with the clock's hands, the rolling ball and the rings of
+light drawn live between them; `js/opening/courts.js` holds each sport's colour
+and where its ball lands. The pictures and those numbers belong together:
+replace the whole `film/` folder and both scripts at once.
+
+Only the sport on screen is downloaded: its first picture, then every 4th, the
+clock, then the ones between. `includes/opening_frames.php` checks that a sport
+has every picture and versions every address from the files' names, sizes and
+times; the folder's `.htaccess` serves `.webp` and `.jpg` only, the `.webp`
+cached for a year, so a new set reaches everyone at once under new addresses.
+The stylesheet and scripts carry their own version (`{{v:path}}` in a template),
+so a returning visitor never gets new pictures with old code. Every picture is
+a plain image from the site itself, so the Content-Security-Policy stays as
+strict as before. With motion reduced, or no scripts, the opening shows three
+still pictures instead (the ball, the clock, your court), and the court links
+still work.
 
 ## The back button
 Every page but the home page has a «رجوع / Back» button at the top, in the same
@@ -553,7 +567,7 @@ malaeb/
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
   css/style.css   js/main.js   js/otp.js (the animated code screen)   database.sql
-  js/opening.js  js/opening/frames.js  img/opening/   # the opening (its pictures: img/opening/frames/)
+  js/opening.js  js/opening/scene.js  js/opening/courts.js  # the opening (its pictures: img/opening/film/)
   includes/opening_frames.php                        # counts and versions those pictures
 ```
 
