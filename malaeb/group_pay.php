@@ -52,6 +52,7 @@ if ($share['status'] !== 'pending' || (int)$share['lapsed'] === 1
 // invoice is for what is left to pay.
 $players = players_ready($conn);
 if ($players && (int)$share['covers'] === 1 && empty($_GET['checkout'])) {
+    points_award_matches($conn);                 // points from matches just played count too
     $decided = $_SESSION['points_decided'][$shareId] ?? null;
     if (isPost()) {
         csrf_check();
