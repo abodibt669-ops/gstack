@@ -10,6 +10,7 @@
     <form id="bookingForm" method="POST" action="booking.php" data-rate="{{rate}}" data-rules="{{rules_json}}">
       {{csrf}}
       <input type="hidden" name="court_id" value="{{court_id}}">
+      {{challenge}}
 
       <label for="booking_date">{{t:Date}}</label>
       <input type="date" id="booking_date" name="booking_date" max="{{max_date}}" value="{{f_date}}" required>

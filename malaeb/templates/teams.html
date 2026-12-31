@@ -1,0 +1,18 @@
+<section class="section container">
+  <h1 class="section-title section-title-sm">{{t:My teams}}</h1>
+  {{alerts}}
+  <p class="muted">{{rule}}</p>
+  <ul class="people-list">{{rows}}</ul>
+  <div class="card form-card section-gap">
+    <h2>{{t:Make a team}}</h2>
+    <form method="POST" action="teams.php">
+      {{csrf}}
+      <input type="hidden" name="action" value="create">
+      <label for="name">{{t:Team name}}</label>
+      <input type="text" id="name" name="name" maxlength="40" value="{{name}}" required>
+      <label for="sport">{{t:Sport}}</label>
+      <select id="sport" name="sport">{{sports}}</select>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Make the team}}</button></div>
+    </form>
+  </div>
+</section>

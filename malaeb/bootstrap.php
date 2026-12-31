@@ -71,3 +71,5 @@ require_once __DIR__ . '/includes/extras.php';     // extras with a booking
 require_once __DIR__ . '/includes/refunds.php';    // the refund policy
 require_once __DIR__ . '/includes/numbers.php';    // the owner numbers page
 require_once __DIR__ . '/includes/matches.php';    // open matches by level, the district ranking
+require_once __DIR__ . '/includes/social.php';     // friends, block, report, players near you
+require_once __DIR__ . '/includes/teams.php';      // teams, challenges, the team ranking

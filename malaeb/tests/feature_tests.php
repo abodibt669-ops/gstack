@@ -194,6 +194,23 @@ $rk = ranking_order([['first_name' => 'Badr', 'overall' => 81, 'raters' => 4], [
 check('the ranking: best overall first, more ratings breaks a tie, equal numbers share a place',
     [['Ali', 1], ['Fahad', 2], ['Badr', 2], ['Omar', 4]], array_map(fn($r) => [$r['first_name'], $r['place']], $rk));
 
+// ---------------------------------------------------------------
+echo "\nFriends, teams, team challenges (includes/social.php, includes/teams.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/teams.php';
+check('a result counts only when both captains say the same', ['home', 'draw', 'disputed', 'pending', 'pending'],
+    [challenge_result('home', 'home'), challenge_result('draw', 'draw'), challenge_result('home', 'away'), challenge_result('home', null), challenge_result(null, null)]);
+check('a team\'s level is its players\' average, ignoring players with none', [70, null], [team_level([80, 60, null]), team_level([null])]);
+check('team points: 3 a win, 1 a draw, 0 a loss', [3, 1, 0], array_values(TEAM_POINTS));
+$tr = team_order([['name' => 'Hawks', 'points' => 6, 'wins' => 2, 'level' => 70], ['name' => 'Owls', 'points' => 6, 'wins' => 1, 'level' => 75],
+                  ['name' => 'Lions', 'points' => 9, 'wins' => 3, 'level' => 60], ['name' => 'Bees', 'points' => 6, 'wins' => 2, 'level' => 72]]);
+check('the team ranking: points, then wins, then level; same points and wins share a place',
+    [['Lions', 1], ['Bees', 2], ['Hawks', 2], ['Owls', 4]], array_map(fn($r) => [$r['name'], $r['place']], $tr));
+check('a friendship is one row per pair, lower id first', [[3, 7], [3, 7]], [friend_pair(7, 3), friend_pair(3, 7)]);
+check('both teams fit one group booking', true, TEAM_MAX_MEMBERS * 2 <= GROUP_MAX_PLAYERS);
+check('six skills and team play for every sport, padel and basketball too', [6, 6, 6, 6, 6], array_map('count', array_values(PLAYER_SKILLS)));
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

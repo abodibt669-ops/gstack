@@ -26,6 +26,18 @@ $fEnd   = input($_GET, 'end');
 $fPlayers = 1;
 $weekly = series_ready($conn);
 $fWeeks = $weekly ? max(1, min(WEEKLY_MAX_WEEKS, (int)($_GET['weeks'] ?? 1))) : 1;
+// Booking an accepted team challenge (team.php): its court, time and both
+// teams' players, as one group booking.
+$challenge = null;
+$cid = (int)($_GET['challenge'] ?? $_POST['challenge'] ?? 0);
+if ($cid && $court && social_ready($conn)) {
+    $ch = challenge_find($conn, $cid);
+    if ($ch && $ch['status'] === 'accepted' && !$ch['booking_id'] && (int)$ch['home_captain'] === (int)$_SESSION['user_id'] && (int)$ch['court_id'] === $courtId) {
+        $challenge = $ch;
+        $fDate = $ch['play_date']; $fStart = substr($ch['start_time'], 0, 5); $fEnd = substr($ch['end_time'], 0, 5);
+        $fPlayers = max(GROUP_MIN_PLAYERS, min(GROUP_MAX_PLAYERS, challenge_players($conn, $ch)));
+    }
+}
 // Extras the court offers (rackets, balls, water...), picked on the form.
 $offer = $court ? court_extras($conn, (int)$court['court_id']) : [];
 
@@ -193,6 +205,7 @@ if (isPost() && $court) {
                 $shareId = $players > 1
                     ? group_create($conn, (int)$bookingId, (int)$_SESSION['user_id'], $players, $total, $payBy)
                     : 0;
+                if ($challenge && $shareId) challenge_link_booking($conn, (int)$challenge['challenge_id'], (int)$_SESSION['user_id'], (int)$bookingId);
                 $conn->commit();
                 audit('booking.created', ['booking' => (int)$bookingId, 'court' => $courtId, 'total' => $total, 'players' => $players, 'extras' => $xt]);
                 if ($groups) waitlist_booked($conn, (int)$_SESSION['user_id'], $courtId, $date, $start, $end);
@@ -258,6 +271,9 @@ if (!$court) {
                     . e($n === 1 ? __('Just this date') : __('Every week, for :count weeks', ['count' => $n])) . '</option>',
             array_merge([1], series_week_choices()))))])->html : ''),
         'waitlist' => raw($waitlist),
+        'challenge'=> raw($challenge ? '<input type="hidden" name="challenge" value="' . (int)$challenge['challenge_id'] . '"><p class="group-open">'
+                          . e(__('Challenge: :home v :away. Booked for both teams\' :count players; each pays their share.',
+                                 ['home' => $challenge['home_name'], 'away' => $challenge['away_name'], 'count' => $fPlayers])) . '</p>' : ''),
         'extras_field' => raw(extras_field_html($offer, isPost() ? $_POST : [])),
         'policy'   => checkout_policy_html(0, null, 'booking'),
     ]);

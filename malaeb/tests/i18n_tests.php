@@ -95,6 +95,7 @@ foreach (['Beginner', 'Intermediate', 'Advanced', 'Goalkeeper', 'Defender', 'Mid
 foreach (['Padel racket', 'Tennis racket', 'Balls', 'Water', 'Towel', 'Team bibs'] as $s) $keys[$s] = 'EXTRA_KINDS';
 foreach (['GK', 'DEF', 'MID', 'ST', 'LEFT', 'RIGHT', 'BOTH', 'GRD', 'FWD', 'CTR', 'SET', 'HIT', 'BLK', 'LIB', 'SGL', 'DBL'] as $s) $keys[$s] = 'PLAYER_POSITION_SHORT';
 foreach (['Right', 'Left', 'Both'] as $s) $keys[$s] = 'PLAYER_SIDES';
+foreach (['Rude or abusive', 'Did not show up', 'Fake account', 'Unsafe behaviour', 'Something else'] as $s) $keys[$s] = 'REPORT_REASONS';
 foreach (['Pace', 'Shooting', 'Passing', 'Dribbling', 'Defending', 'Physical', 'Serve', 'Volley', 'Smash', 'Wall play', 'Positioning', 'Stamina',
           'Scoring', 'Rebounding', 'Athleticism', 'Reception', 'Setting', 'Attack', 'Block', 'Forehand', 'Backhand', 'Movement', 'Consistency'] as $s) $keys[$s] = 'PLAYER_SKILLS';
 

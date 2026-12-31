@@ -1,0 +1,8 @@
+<form class="match-filter" method="POST" action="{{action}}">
+  {{csrf}}
+  <input type="hidden" name="action" value="invite">
+  <input type="hidden" name="team_id" value="{{team_id}}">
+  <label class="visually-hidden" for="friend">{{t:Friend}}</label>
+  <select id="friend" name="user_id">{{options}}</select>
+  <button class="btn btn-dark btn-sm" type="submit">{{t:Invite to the team}}</button>
+</form>

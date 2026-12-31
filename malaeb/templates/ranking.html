@@ -1,6 +1,8 @@
 <section class="section container">
   <h1 class="section-title section-title-sm">{{t:District ranking}}</h1>
+  {{tabs}}
   <form class="match-filter" method="GET" action="ranking.php">
+    <input type="hidden" name="view" value="{{view}}">
     <label for="district" class="visually-hidden">{{t:District}}</label>
     <select id="district" name="district">{{districts}}</select>
     <label for="sport" class="visually-hidden">{{t:Sport}}</label>

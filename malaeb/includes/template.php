@@ -136,6 +136,9 @@ function render_page(string $title, Html $content, string $base = ''): void {
             . (($conn instanceof mysqli && function_exists('matches_ready') && isLoggedIn() && matches_ready($conn))
                 ? '<a class="footer-link" href="' . e($base) . 'open_matches.php">' . e(__('Open matches')) . '</a>'
                   . '<a class="footer-link" href="' . e($base) . 'ranking.php">' . e(__('District ranking')) . '</a>' : '')
+            . (($conn instanceof mysqli && function_exists('social_ready') && isLoggedIn() && social_ready($conn))
+                ? '<a class="footer-link" href="' . e($base) . 'teams.php">' . e(__('My teams')) . '</a>'
+                  . '<a class="footer-link" href="' . e($base) . 'friends.php">' . e(__('Friends')) . '</a>' : '')
             . '</p>'),
         'content'  => $content,
         'notice'   => raw($notice),

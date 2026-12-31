@@ -202,7 +202,34 @@ render_page($own ? 'My player card' : 'Player card', view('player.html', [
     'title'  => $own ? __('My player card') : __('Player card'),
     'card'   => $view,
     'form'   => raw($form),
-    'links'  => raw(matches_ready($conn) ? '<p class="card-links"><a class="btn btn-dark btn-sm" href="open_matches.php">' . e(__('Open matches')) . '</a> <a class="btn btn-outline btn-sm" href="ranking.php">'
-                    . e(__('District ranking')) . '</a></p>' : ''),
+    'links'  => raw(($own ? card_links($conn) : card_actions($conn, $me, $id))),
     'others' => $own ? __('Other players see your first name, district, sports, positions and levels, whether you take invites, your overall and skill numbers once :count people who played with you have rated you, your matches and your points, and the photo, foot or hand and line about you only if you tick them. Never your surname, phone or email, or who gave which score. Parts marked with a dashed line are hidden from others.', ['count' => RATING_MIN_SHOWN]) : '',
 ]));
+
+// Your own card: where to go next.
+function card_links(mysqli $conn): string {
+    if (!matches_ready($conn)) return '';
+    $l = [['open_matches.php', __('Open matches')], ['ranking.php', __('District ranking')]];
+    if (social_ready($conn)) $l = array_merge($l, [['friends.php', __('Friends')], ['teams.php', __('My teams')], ['nearby.php', __('Players near you')]]);
+    return '<p class="card-links">' . implode(' ', array_map(fn($x) => '<a class="btn btn-outline btn-sm" href="' . $x[0] . '">' . e($x[1]) . '</a>', $l)) . '</p>';
+}
+
+// Someone else's card: add as a friend (after playing together), block, report.
+function card_actions(mysqli $conn, int $me, int $other): string {
+    if (!social_ready($conn) || $me === $other) return '';
+    $btn = fn(string $action, string $label, string $cls, string $confirm = '') => post_button('friends.php', ['action' => $action, 'user_id' => $other, 'back' => 'card'], $label, $cls, $confirm)->html;
+    $state = friend_state($conn, $me, $other);
+    $friend = match (true) {
+        $state === 'friends'  => '<span class="muted">' . e(__('Friends')) . '</span>',
+        $state === 'sent'     => '<span class="muted">' . e(__('Waiting for a yes')) . '</span>',
+        $state === 'received' => $btn('accept', __('Accept friend request'), 'btn btn-primary btn-sm'),
+        have_played_together($conn, $me, $other) => $btn('add', __('Add friend'), 'btn btn-primary btn-sm'),
+        default => '<span class="muted">' . e(__('Play together to add as a friend')) . '</span>',
+    };
+    $reasons = '';
+    foreach (REPORT_REASONS as $k => $label) $reasons .= '<option value="' . $k . '">' . e(__($label)) . '</option>';
+    return '<div class="card-actions"><p class="card-links">' . $friend . ' '
+         . post_button('block.php', ['user_id' => $other, 'action' => 'block'], __('Block'), 'btn btn-outline btn-sm', __('Block this player? You will not see each other in lists, invites or challenges.'))->html . '</p>'
+         . view('partials/report_form.html', ['csrf' => csrf_field(), 'user_id' => $other, 'reasons' => raw($reasons)])->html . '</div>';
+}
+

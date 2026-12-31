@@ -1,0 +1,20 @@
+<div class="card form-card section-gap">
+  <h2>{{t:Challenge a team}}</h2>
+  <p class="form-hint">{{t:Teams of the same sport at a level close to yours, your district first. Both teams play at the court and time you choose, booked as one group booking.}}</p>
+  <form method="POST" action="{{action}}">
+    {{csrf}}
+    <input type="hidden" name="action" value="challenge">
+    <input type="hidden" name="team_id" value="{{team_id}}">
+    <label for="away">{{t:Team}}</label>
+    <select id="away" name="away">{{teams}}</select>
+    <label for="court_id">{{t:Court}}</label>
+    <select id="court_id" name="court_id">{{courts}}</select>
+    <label for="play_date">{{t:Date}}</label>
+    <input type="date" id="play_date" name="play_date" min="{{min_date}}" max="{{max_date}}" required>
+    <div class="player-sport-fields">
+      <span><label for="start_time">{{t:Start time}}</label><input type="time" id="start_time" name="start_time" step="1800" required></span>
+      <span><label for="end_time">{{t:End time}}</label><input type="time" id="end_time" name="end_time" step="1800" required></span>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Send the challenge}}</button></div>
+  </form>
+</div>
