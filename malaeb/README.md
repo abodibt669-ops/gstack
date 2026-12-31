@@ -271,6 +271,47 @@ tennis.
 
 Needs `migrations/017_friends_teams_challenges.sql` (and 005, 008, 009, 015, 016).
 
+## Monthly district tournaments
+Built on the small tournaments. An owner opens one on their court (Owner →
+Tournaments → *Open a monthly district tournament*): the month, the match nights
+(week days and a time window), how long a match is, how many teams (up to 8),
+the entry fee and when registration closes. The district is the court's. The
+court is held for every match night, and the form says plainly if a night is
+already booked, or if the teams will not fit the nights.
+
+A captain enters one of their Wagti teams of that sport and district (at least
+2 players) and pays the fee as for any tournament. **When registration closes
+the schedule is made automatically**: every team plays every other once, one
+round a match night, matches one after another; nights not needed are freed and
+every captain gets their first match by text. Fewer than two teams: it is
+cancelled and every fee refunded in full. The tournament page shows the table
+(3 a win, 1 a draw; then difference, then scored) and the matches; when every
+match is settled the top team is champion. Agreed results also count in the
+district team ranking. `php tools/run_jobs.php` makes due schedules on time;
+the pages do it too when opened.
+
+## Results both sides confirm
+After a monthly tournament match or a team challenge, each captain gives the
+score. **It counts only when both give the same score.** If they differ,
+nothing counts and both see that; either can change theirs. If they have not
+agreed within 7 days of the match, there is no result: it counts for no one
+(no points, no table, no ranking, no title).
+
+After any game a player can also tick *Did not come* for someone (rate.php):
+that player gets no ratings from them. When two players of the game say so (or
+the only other player), the game counts as missed, and the missing player
+cannot rate that game.
+
+## Titles on the player card
+Worked out from Wagti's own records on every view, never typed in:
+- **Player of the month**: the best overall from teammates' ratings last month
+  among the players of the same district in a sport, from at least 3 raters.
+- **Never misses a match**: 6 or more games in the last 60 days, none missed.
+- **Champion**: in the team that won a monthly district tournament.
+- **Played the most**: the most games in the district last month (at least 4).
+
+Needs `migrations/018_monthly_tournaments_titles_results.sql` (and 010, 015, 017).
+
 ## Small tournaments
 An owner opens a tournament on one of their courts (`owner/tournaments.php`):
 name, date and time, players per team, number of teams, entry fee per team,
@@ -366,6 +407,10 @@ All in the environment, read by `config/features.php` (and `config/groups.php`):
 | `WAGTI_RANKING_SIZE` | `20` | players (or teams) listed in a district ranking |
 | `WAGTI_TEAM_MIN` / `WAGTI_TEAM_MAX` | `2` / `10` | players a team needs to challenge, and the most it can have |
 | `WAGTI_TEAMS_PER_PLAYER` | `5` | teams one player can be in |
+| `WAGTI_LEAGUE_MAX_TEAMS` | `8` | teams in a monthly district tournament |
+| `WAGTI_RESULT_AGREE_DAYS` | `7` | days both captains have to give the same score |
+| `WAGTI_TITLE_RELIABLE_GAMES` / `WAGTI_TITLE_RELIABLE_DAYS` | `6` / `60` | «Never misses a match»: games, in how many days |
+| `WAGTI_TITLE_ACTIVE_MIN` | `4` | «Played the most»: the fewest games that can win it |
 
 The refund policy is decided; its numbers are settings too, so they can be tuned:
 
@@ -391,7 +436,7 @@ Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
 `014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`,
-`017_friends_teams_challenges.sql`); until one has run, that feature
+`017_friends_teams_challenges.sql`, `018_monthly_tournaments_titles_results.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 

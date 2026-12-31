@@ -42,7 +42,8 @@ registration fails with a fatal error, and without curl live payments fail.
   `015_player_skills.sql` (six skill ratings per sport; also removes any birth date kept by an
   earlier copy of 014), `016_open_matches_and_ranking.sql` (open matches by level, the district
   ranking), `017_friends_teams_challenges.sql` (friends, block and report, teams and team
-  challenges). Reports from players appear in Admin → Reports; someone should read them.
+  challenges), `018_monthly_tournaments_titles_results.sql` (monthly district
+  tournaments, scores both captains confirm, titles on the card). Reports from players appear in Admin → Reports; someone should read them.
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -171,6 +172,8 @@ or `refund.failed`. **Check before going live:**
   `failed` in `refunds` and must be paid by hand.
 - **The timed job** (`tools/run_jobs.php`, section 9) makes late-cancel refunds when nobody opens
   a page after the time; schedule it.
+  It also makes monthly tournament schedules the moment registration closes, and closes
+  results not agreed within 7 days.
 - **The endpoint and its answer.** The refund call and how its reply is read were written from
   the shape of the other Moyasar calls in `includes/payments.php`, not from Moyasar's
   documentation: check both, and what a failed refund returns.
