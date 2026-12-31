@@ -37,7 +37,7 @@ registration fails with a fatal error, and without curl live payments fail.
   hours), `007_weekly_bookings.sql` (fixed weekly booking), `008_player_cards.sql` (cards,
   ratings, points), `009_player_requests.sql` («ناقصنا لاعب», needs 005 and 008),
   `010_tournaments.sql` (tournaments), `011_refunds.sql` (the refund policy),
-  `012_booking_extras.sql` (extras with a booking).
+  `012_booking_extras.sql` (extras with a booking), `013_email_codes.sql` (codes by email).
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -59,6 +59,8 @@ Run it with the same `MALAEB_DB_*` environment variables as the site.
 | `WAGTI_PAYMENTS_MODE` | `live` |
 | `MOYASAR_SECRET_KEY` / `MOYASAR_PUBLISHABLE_KEY` | your real keys from the Moyasar dashboard |
 | `WAGTI_BASE_URL` | **Required.** The site's public `https://` address, e.g. `https://wagti.example.com` (include the subfolder if the site lives in one). The payment callback URL is built from it; without it the callback would come from the visitor's `Host` header, which a visitor can forge, so payments stay off until it is set. |
+| `WAGTI_CODE_CHANNEL` | `email` (default) or `sms`: how sign-up and password-reset codes go out. See section 7. |
+| `WAGTI_MAIL_MODE` | leave unset. No mail sender is connected yet, so on production the email code step is **off** and the log says so. Locally it defaults to `simulate`. `off` turns it off anywhere. |
 | `WAGTI_SMS_MODE` | leave unset. No SMS provider is connected yet, so on production the phone code step is **off** (sign-up works as before) and the log says so. Locally it defaults to `simulate`. `off` turns it off anywhere. |
 | `WAGTI_AUDIT_LOG` | optional: a file **outside the web root**, writable by the web server, e.g. `/var/log/wagti/audit.log`. The activity log (logins, failed and blocked logins, sign-ups, phone codes, bookings, payments, every admin and owner change) goes there, one JSON line per event. Unset, it goes to the PHP error log. |
 | `WAGTI_GROUP_PAY_HOURS` / `WAGTI_GROUP_UNPAID` / `WAGTI_GROUP_ORGANIZER_MINUTES` | optional; defaults `24` / `organizer` / `120`. What happens when a group's friends don't pay in time: see the README. |
@@ -93,23 +95,49 @@ A successful login clears that email's failures. If the site sits behind a proxy
 Cloudflare), configure Apache `mod_remoteip` so the real visitor IP is used — otherwise every
 visitor shares the proxy's IP, and the per-IP limits then apply to everyone at once.
 
-## 7. Phone code step
-After sign-up, a customer types a 6-digit code sent to their mobile before the account opens.
-It needs an SMS provider, which is not connected yet: on production the step is off until one is
-added in `includes/sms.php` (a `live` mode, key read from the environment, sender name
-registered with CST). The simulated sender used on development machines shows the code on screen
+## 7. The code step (email now, SMS later)
+After sign-up, a customer types a 6-digit code before the account opens. `WAGTI_CODE_CHANNEL`
+says how it goes out: `email` (default, to the address given at sign-up; needs
+`migrations/013_email_codes.sql`) or `sms` (to the mobile). An email code confirms the email
+address only; switching to `sms` later asks every account whose phone was never confirmed for a
+phone code at its next login.
+
+**SMS** needs an SMS provider, which is not connected yet (it waits for the commercial
+registration): a `live` mode in `includes/sms.php`, key read from the environment, sender name
+registered with CST.
+
+**What a real mail sender needs** (a `live` mode in `mail_send()`, `includes/mail.php`):
+- **A sending service** (Amazon SES, Postmark, SendGrid, Mailgun, or the host's SMTP) and an
+  account with it; its API key in the environment (e.g. `WAGTI_MAIL_KEY`), never in the code.
+- **A sending address on a domain you control** (e.g. `no-reply@wagti.sa`, `WAGTI_MAIL_FROM`),
+  with that domain's DNS set up for the service: **SPF** and **DKIM** records, and a **DMARC**
+  policy. Without them codes land in spam or are refused, by Gmail and Outlook especially.
+- **A support address** to reply to, and a plain-text body (the codes need no HTML). Arabic
+  and English are already in the message; the subject and body must go out as UTF-8.
+- **One HTTPS request per code**, with a short timeout; any failure returns `false`, so the
+  code nobody received is retired (`otp_send()` already does that) and the customer can ask
+  for another.
+- **Bounces and complaints**: watch the service's dashboard or webhook; repeated bounces to an
+  address should stop further mail to it.
+- **Limits**: the existing ones (5 codes an hour per account, 20 per IP) also protect the mail
+  account's sending reputation. Some services start new accounts in a sandbox that only sends
+  to verified addresses until a limit increase is asked for.
+- **The privacy page** should say that the email address is used to send codes.
+Until it exists, `WAGTI_MAIL_MODE=live` is refused and treated as off, with a log line. The simulated sender used on development machines shows the code on screen
 and is refused on production, because a code shown on the page proves nothing.
 Limits: 10 minutes and 3 tries per code, 30 seconds between codes, 5 codes an hour per account,
 20 an hour per IP (texts cost money per message). The per-IP limit needs the real visitor IP,
 the same `mod_remoteip` note as above.
 
 ## 8. Forgotten passwords
-`forgot.php` resets a password with a 6-digit code texted to the account's phone, so it needs
-the same SMS sender as the sign-up code step and is off (it says so) until one is connected.
+`forgot.php` resets a password with a 6-digit code sent the same way as the sign-up code
+(`WAGTI_CODE_CHANNEL`): by email to the account's address, or by text to its phone. It needs
+the same sender and is off (it says so) until one is connected. A reset by email confirms the
+email address, never the phone.
 It answers the same way whether or not an email has an account. Reset codes are separate from
 sign-up codes and have the same limits. Saving the new password ends every other sign-in of the
-account. Admin accounts are never reset by text message (whoever took over the admin's number
-would own the site): reset them on the server with `php tools/set_password.php <email>`.
+account. Admin accounts are never reset by a code (whoever took over the admin's number or
+mailbox would own the site): reset them on the server with `php tools/set_password.php <email>`.
 
 ## 9. Group booking and the waiting list
 Both need migration 005 (section 2). Group shares are paid through the same Moyasar checkout as

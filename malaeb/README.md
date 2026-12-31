@@ -30,32 +30,46 @@ php tests/feature_tests.php
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
 
-## Phone code after sign-up
-A new account is not logged in straight away: Wagti sends a 6-digit code to the
-mobile number given at sign-up, and only the right code opens the account
-(`verify.php`). Logging in with the right password on an account that never
+## The code after sign-up (by email for now, SMS later)
+A new account is not logged in straight away: Wagti sends a 6-digit code, and
+only the right code opens the account (`verify.php`). `WAGTI_CODE_CHANNEL`
+picks how it goes out:
+
+- `email` (the default, a stopgap until SMS can go live): the code goes to the
+  email given at sign-up, and the screen says to check the email (and the spam
+  folder). The right code goes straight to the courts page, as before. It
+  confirms the **email address only** (`users.email_verified_at`); the phone
+  number stays unconfirmed. Needs `migrations/013_email_codes.sql`.
+- `sms`: the code goes to the mobile number, as before, and confirms the phone.
+  An account whose phone was never confirmed (one that signed up by email) is
+  asked for a phone code at its next login once this is switched on.
+
+The animated fingerprint screen is the same for both. Logging in with the right password on an account that never
 typed its code leads back to the same screen. The demo accounts above, and
 accounts made with `tools/create_user.php`, are already confirmed.
 
-No SMS provider is connected yet. On your machine the sender is simulated: the
-screen shows the code in a "Test mode" note and the PHP error log has it too.
+No mail service or SMS provider is connected yet. On your machine both senders
+are simulated: nothing is sent, the screen shows the code in a "Test mode" note
+and the PHP error log has it too (with the address or number masked).
 Each code lasts 10 minutes and allows 3 tries; a new code can be asked for
 after 30 seconds, up to 5 an hour per account and 20 an hour per IP.
-`WAGTI_SMS_MODE=off` turns the step off. On a production server the simulated
-sender never runs, so the step stays off there until a real sender is added in
-`includes/sms.php`.
+`WAGTI_MAIL_MODE=off` (or `WAGTI_SMS_MODE=off` on the SMS channel) turns the step
+off. On a production server the simulated senders never run, so the step stays
+off there until a real sender is added in `includes/mail.php` (or
+`includes/sms.php`).
 
 ## Forgot your password?
 The login page links to `forgot.php`: the customer types their email, gets a
-6-digit code by text message on the phone number of that account, types it on
+6-digit code (by email to that address, or with `WAGTI_CODE_CHANNEL=sms` by text
+message to the account's phone), types it on
 the same animated code screen as sign-up, and chooses a new password. Saving
 it signs them in and signs out every other device on the account.
 
 The screens say exactly the same thing whether or not the email has an
 account, so the page cannot be used to find out who is a customer. Reset
 codes and sign-up codes are separate (one never works for the other), and the
-same limits apply: 10 minutes, 3 tries, 30 seconds between codes. Admin
-accounts are never reset by text message; on the server, run
+same limits apply: 10 minutes, 3 tries, 30 seconds between codes. A reset by email confirms the email address, never the phone. Admin
+accounts are never reset by a code; on the server, run
 `php tools/set_password.php admin@example.com`.
 
 ## Group booking (الحجز الجماعي)
@@ -263,7 +277,7 @@ The numbers page:
 
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
-`010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`); until one has run, that feature
+`010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
 makes the late-cancel refunds whose time has passed.
 
