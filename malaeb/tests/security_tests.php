@@ -45,7 +45,8 @@ check('scripts and styles may only come from this site, never inline',
 $inline = [];
 foreach (array_merge($templates, $allPhp) as $f) {
     $src = file_get_contents($f);
-    if (preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $src)
+    // A data block (type="application/json") is not run, so the policy has nothing to block.
+    if (preg_match('/<script(?![^>]*\bsrc=)(?![^>]*\btype="application\/json")[^>]*>/i', $src)
         || preg_match('/\sstyle\s*=\s*["\']/i', $src)
         || preg_match('/<[a-z][^>]*\son[a-z]+\s*=\s*["\']/i', $src)) {
         $inline[] = $rel($f);
