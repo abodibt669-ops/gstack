@@ -48,7 +48,28 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     const nextDay = document.getElementById("endsNextDay");
 
+    // The court's opening hours, as the server tests them (hours_allow() in
+    // includes/slots.php): 7 days from Sunday, each [opens, closes] in minutes
+    // (closes past 1440 after midnight) or null on a day off; [] when none are set.
+    let week = [];
+    try { week = JSON.parse(bookingForm.dataset.hours || "[]"); } catch (err) { week = []; }
+    const outside = document.getElementById("outsideHours");
+    function updateHours() {
+      if (!outside) return;
+      const a = startInput.value ? minutes(startInput.value) : NaN;
+      if (!week.length || !dateInput || !dateInput.value || !endInput.value || isNaN(a) || minutes(endInput.value) === a) { outside.hidden = true; return; }
+      const w = new Date(dateInput.value + "T12:00:00").getDay();
+      const spans = [];
+      [-1, 0, 1].forEach((k) => { const h = week[(w + k + 7) % 7]; if (h) spans.push([h[0] + 1440 * k, h[1] + 1440 * k]); });
+      spans.sort((x, y) => x[0] - y[0]);
+      const joined = [];
+      spans.forEach(([s, e]) => { const l = joined[joined.length - 1]; if (l && s <= l[1]) l[1] = Math.max(l[1], e); else joined.push([s, e]); });
+      const z = endMinutes();
+      outside.hidden = joined.some(([s, e]) => a >= s && z <= e);
+    }
+
     function updatePrice() {
+      updateHours();
       if (!priceBox) return;
       if (!startInput.value || !endInput.value) {
         priceBox.textContent = "--";

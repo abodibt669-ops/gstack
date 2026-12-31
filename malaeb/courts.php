@@ -53,6 +53,7 @@ if ($courts->num_rows === 0) {
             'name'     => $c['name'],
             'location' => $c['location'],
             'price'    => number_format((float)$c['price_per_hour'], 0),
+            'hours'    => raw($c['status'] === 'available' ? hours_today_html(court_week($conn, (int)$c['court_id'])) : ''),
             'action'   => raw($action),
         ])->html;
     }

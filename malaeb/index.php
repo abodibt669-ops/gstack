@@ -20,6 +20,7 @@ while ($c = $featured->fetch_assoc()) {
         'name'     => $c['name'],
         'location' => $c['location'],
         'price'    => number_format((float)$c['price_per_hour'], 0),
+        'hours'    => raw(hours_today_html(court_week($conn, (int)$c['court_id']))),
         'action'   => raw('<a class="btn btn-dark btn-sm" href="booking.php?court_id='
                           . (int)$c['court_id'] . '">' . e(__('Book')) . '</a>'),
     ])->html;

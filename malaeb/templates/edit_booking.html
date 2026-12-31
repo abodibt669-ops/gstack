@@ -2,10 +2,11 @@
   <div class="card form-card">
     <h1>{{t:Edit booking}}</h1>
     <p class="muted"><bdi>{{court_name}}</bdi> · <bdi>{{price}} {{t:SAR/hr}}</bdi></p>
+    {{hours}}
     {{alerts}}
     {{move_note}}
 
-    <form id="bookingForm" method="POST" action="edit_booking.php" data-rate="{{rate}}">
+    <form id="bookingForm" method="POST" action="edit_booking.php" data-rate="{{rate}}" data-hours="{{hours_json}}">
       {{csrf}}
       <input type="hidden" name="booking_id" value="{{booking_id}}">
 
@@ -18,6 +19,7 @@
       <label for="end_time">{{t:End time}}</label>
       <input type="time" id="end_time" name="end_time" step="1800" value="{{end}}" required>
       <p class="form-hint" id="endsNextDay" hidden>{{t:Ends after midnight, on the next day.}}</p>
+      <p class="form-hint form-hint-warn" id="outsideHours" role="status" hidden>{{t:This time is outside the court's opening hours. See the hours above.}}</p>
 
       <p class="form-hint">{{t:Estimated total:}} <strong id="livePrice" aria-live="polite">--</strong></p>
 

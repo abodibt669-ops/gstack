@@ -395,6 +395,31 @@ html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
 .price-rules-title{font-weight:800;margin-bottom:4px}
 .price-rules ul{list-style:none;display:grid;gap:4px}
 .price-rules li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+
+/* Opening hours: the court card's line, the booking page's week, the owner's form (includes/slots.php, owner/hours.php). */
+.court-hours-line{margin:2px 0 10px;font-size:14px;font-weight:700;color:#12673a}
+.court-hours-line.is-closed{color:#b23a17}
+.court-hours{margin:12px 0 4px;padding:10px 12px;border-radius:12px;background:#f1f4ef;color:var(--ink)}
+.court-hours-title{font-weight:800;margin-bottom:4px}
+.court-hours ul{list-style:none;display:grid;gap:3px}
+.court-hours li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.court-hours li.is-today{font-weight:800;color:var(--pitch)}
+.court-hours-note{margin-top:6px;font-size:13px;color:#5c6a63}
+.form-hint.form-hint-warn{margin-top:8px;color:#b23a17;font-weight:700}
+.alert-warn{background:#fff6da;color:#7a5600;border-color:#e0a800}
+.alert-warn p{margin:0}
+.hours-notice{margin:0 0 18px}
+.hours-notice-text{margin-bottom:8px}
+.hours-days{display:grid;gap:10px}
+.hours-day{display:grid;grid-template-columns:minmax(90px,1fr) auto auto;align-items:end;gap:6px 14px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.hours-day legend{padding:0 4px;font-weight:800;color:var(--pitch)}
+.hours-day label{margin:0;font-weight:600}
+.hours-day .hours-time{display:grid;gap:4px}
+.hours-day .hours-time input{width:auto;min-width:120px;margin:0}
+.hours-day .hours-off{display:flex;align-items:center;gap:8px;align-self:center}
+.hours-day .hours-off input{width:auto;margin:0}
+.hours-day:has(.hours-off input:checked) .hours-time{opacity:.4}
+@media(max-width:560px){.hours-days{margin-inline:-8px}.hours-day{grid-template-columns:1fr 1fr;gap:6px 8px;padding:8px 10px}.hours-day .hours-off{grid-column:1/-1}.hours-day .hours-time input{min-width:0;width:100%;padding:10px 6px 10px 8px;font-size:14.5px}}
 .day-boxes{border:0;display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
 .day-boxes legend{font-weight:700;margin-bottom:6px}
 .day-box{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;font-weight:600;cursor:pointer}
