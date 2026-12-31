@@ -262,6 +262,16 @@ CREATE TABLE IF NOT EXISTS player_profiles (
     -- One of the districts in config/districts.php, used for "nearby".
     district        VARCHAR(60) NULL DEFAULT NULL,
     open_to_invites TINYINT(1) NOT NULL DEFAULT 1,
+    -- The fuller card (migrations/014_player_card_details.sql): all optional,
+    -- each shown to other players only if show_* says so.
+    photo           CHAR(36) NULL DEFAULT NULL,
+    birth_date      DATE NULL DEFAULT NULL,
+    preferred_side  ENUM('right','left','both') NULL DEFAULT NULL,
+    bio             VARCHAR(160) NULL DEFAULT NULL,
+    show_photo      TINYINT(1) NOT NULL DEFAULT 0,
+    show_age        TINYINT(1) NOT NULL DEFAULT 0,
+    show_side       TINYINT(1) NOT NULL DEFAULT 1,
+    show_bio        TINYINT(1) NOT NULL DEFAULT 1,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_profile_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
