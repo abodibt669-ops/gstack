@@ -1,0 +1,19 @@
+<section class="section container">
+  <h1 class="section-title section-title-sm"><bdi>{{court}}</bdi> · {{t:Opening hours}}</h1>
+  <p class="muted">{{state}}</p>
+  {{alerts}}
+  {{outside}}
+  <div class="card form-card section-gap">
+    <form method="POST" action="hours.php?id={{court_id}}" class="hours-form">
+      {{csrf}}
+      <input type="hidden" name="court_id" value="{{court_id}}">
+      <div class="hours-days">{{days}}</div>
+      <p class="form-hint form-hint-start">{{t:A closing time before the opening time is after midnight (4 PM to 3 AM). The same time in both is open 24 hours. The hours after midnight belong to the day it opened.}}</p>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit" name="action" value="save">{{t:Save hours}}</button>
+        <button class="btn btn-dark btn-sm" type="submit" name="action" value="same">{{t:Use Sunday's hours every day}}</button>
+      </div>
+    </form>
+    <div class="form-actions">{{clear}}</div>
+  </div>
+</section>

@@ -42,7 +42,10 @@ $stmt->execute();
 $courts = $stmt->get_result();
 
 $rows = '';
+$noHours = [];                     // courts with no opening hours yet: asked to set them
+$hoursOn = hours_ready($conn);
 while ($c = $courts->fetch_assoc()) {
+    if ($hoursOn && !court_week($conn, (int)$c['court_id'])) $noHours[] = $c;
     // An unlisted court still belongs to the owner and is still editable here;
     // it has just been taken off the public listing, so say so plainly rather
     // than leaving them wondering why nobody is booking it.
@@ -102,8 +105,18 @@ if ($bookingRows === '') {
     $bookingRows = '<tr><td colspan="7" class="muted">' . e(__('No upcoming bookings yet.')) . '</td></tr>';
 }
 
+$hoursAsk = '';
+if ($noHours) {
+    $items = '';
+    foreach ($noHours as $c) {
+        $items .= '<li><bdi>' . e($c['name']) . '</bdi> <a class="btn btn-dark btn-sm" href="hours.php?id=' . (int)$c['court_id'] . '">' . e(__('Set the hours')) . '</a></li>';
+    }
+    $hoursAsk = view('owner/hours_ask.html', ['items' => raw($items)])->html;
+}
+
 $content = view('owner/dashboard.html', [
     'alerts'        => take_flash(),
+    'hours_ask'     => raw($hoursAsk),
     'stat_courts'   => (int)$s['courts'],
     'stat_upcoming' => (int)$s['upcoming'],
     'stat_revenue'  => number_format((float)$s['revenue'], 0),

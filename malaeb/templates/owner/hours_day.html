@@ -1,0 +1,6 @@
+<fieldset class="hours-day">
+  <legend>{{day}}</legend>
+  <label class="hours-off"><input type="checkbox" name="day[{{w}}][closed]" value="1"{{checked}}> {{t:Day off}}</label>
+  <label class="hours-time">{{t:Opens}} <input type="time" name="day[{{w}}][opens]" step="1800" value="{{opens}}"></label>
+  <label class="hours-time">{{t:Closes}} <input type="time" name="day[{{w}}][closes]" step="1800" value="{{closes}}"></label>
+</fieldset>
