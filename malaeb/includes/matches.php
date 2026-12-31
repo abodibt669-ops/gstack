@@ -130,9 +130,9 @@ function district_ranking(mysqli $conn, string $district, string $sport, int $li
            AND p.user_id IN (SELECT rated_id FROM player_skill_ratings WHERE sport = ?)"
     );
     $s->bind_param("sss", $sport, $district, $sport);
+    $hidden = isset($_SESSION['user_id']) && function_exists('social_ready') && social_ready($conn) ? blocked_ids($conn, (int)$_SESSION['user_id']) : [];
     $s->execute();
     $rows = [];
-    $hidden = isset($_SESSION['user_id']) && function_exists('social_ready') && social_ready($conn) ? blocked_ids($conn, (int)$_SESSION['user_id']) : [];
     foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
         if (in_array((int)$r['user_id'], $hidden, true)) continue;
         $sk = player_skills($conn, (int)$r['user_id'], $sport);
