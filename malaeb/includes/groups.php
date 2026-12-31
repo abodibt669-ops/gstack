@@ -376,16 +376,10 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
     }
 }
 
-// Is the group's slot taken by any other booking right now?
+// Is the group's slot taken by any other booking, or closed by the owner, right now?
 function group_slot_clash(mysqli $conn, array $g): bool {
-    $chk = $conn->prepare(
-        "SELECT COUNT(*) AS n FROM bookings
-         WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ?
-           AND booking_id <> ? AND " . slot_busy() . " FOR UPDATE"
-    );
-    $chk->bind_param("isssi", $g['court_id'], $g['booking_date'], $g['end_time'], $g['start_time'], $g['booking_id']);
-    $chk->execute();
-    return (int)$chk->get_result()->fetch_assoc()['n'] > 0;
+    return slot_clash($conn, (int)$g['court_id'], $g['booking_date'], $g['start_time'], $g['end_time'],
+                      ['lock' => true, 'except' => [(int)$g['booking_id']]]) !== '';
 }
 
 // Group bookings whose time ran out: cancelled, the unfinished shares with
@@ -450,7 +444,7 @@ function group_tell(mysqli $conn, array $g, string $what): void {
         $o->execute();
         $phones = [(string)($o->get_result()->fetch_assoc()['phone'] ?? '')];
     }
-    $vars = ['court' => $g['court_name'], 'when' => $g['booking_date'] . ' ' . substr($g['start_time'], 0, 5)];
+    $vars = ['court' => $g['court_name'], 'when' => $g['booking_date'] . ' ' . clock($g['start_time'])];
     $text = in_both_langs(fn() => match ($what) {
         'confirmed' => __('Wagti: everyone has paid. Your group booking at :court, :when, is confirmed.', $vars),
         'cancelled' => __('Wagti: not every place was paid in time, so the group booking at :court, :when, was cancelled.', $vars),

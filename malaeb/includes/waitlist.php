@@ -19,15 +19,10 @@ defined('MALAEB') or exit('Direct access is not allowed.');
 
 // Join the list for one time. Returns added, exists, limit, past or free.
 function waitlist_join(mysqli $conn, int $userId, int $courtId, string $date, string $start, string $end): string {
-    if (new DateTimeImmutable("{$date} {$start}") <= new DateTimeImmutable()) return 'past';
-
-    $busy = $conn->prepare(
-        "SELECT COUNT(*) AS n FROM bookings
-         WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ? AND " . slot_busy()
-    );
-    $busy->bind_param("isss", $courtId, $date, $end, $start);
-    $busy->execute();
-    if ((int)$busy->get_result()->fetch_assoc()['n'] === 0) return 'free';
+    if (slot_at($date, $start) <= new DateTimeImmutable()) return 'past';
+    // Taken by a booking or closed by the owner: worth waiting for (an owner
+    // can open a closed time again). Free: book it now.
+    if (slot_clash($conn, $courtId, $date, $start, $end) === '') return 'free';
 
     $mine = $conn->prepare(
         "SELECT COUNT(*) AS n FROM waitlist
@@ -67,17 +62,21 @@ function waitlist_remove(mysqli $conn, int $userId, int $waitId): bool {
 function waitlist_booked(mysqli $conn, int $userId, int $courtId, string $date, string $start, string $end): void {
     $stmt = $conn->prepare(
         "UPDATE waitlist SET status = 'removed'
-         WHERE user_id = ? AND court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ? AND status <> 'removed'"
+         WHERE user_id = ? AND court_id = ? AND " . slot_overlap_sql() . " AND status <> 'removed'"
     );
-    $stmt->bind_param("iisss", $userId, $courtId, $date, $end, $start);
+    $stmt->bind_param("iissss", $userId, $courtId, ...slot_overlap_binds($date, $start, $end));
     $stmt->execute();
 }
 
-// For a waitlist row w: is its time taken by a booking?
+// For a waitlist row w: is its time taken by a booking, or closed by the owner?
+// (Across midnight too: a booking from the evening before can run into it.)
 function waitlist_taken_sql(): string {
-    return "EXISTS (SELECT 1 FROM bookings b
-                    WHERE b.court_id = w.court_id AND b.booking_date = w.booking_date
-                      AND b.start_time < w.end_time AND b.end_time > w.start_time AND " . slot_busy('b') . ")";
+    global $conn;
+    $closed = $conn instanceof mysqli && closures_ready($conn)
+        ? " OR EXISTS (SELECT 1 FROM court_closures cc WHERE cc.court_id = w.court_id AND " . slot_overlap_rows('cc', 'closed_date', 'w', 'booking_date') . ")"
+        : '';
+    return "(EXISTS (SELECT 1 FROM bookings b
+                    WHERE b.court_id = w.court_id AND " . slot_overlap_rows('b', 'booking_date', 'w', 'booking_date') . " AND " . slot_busy('b') . ")" . $closed . ")";
 }
 
 // Tell everyone whose time has come free, and put back on "waiting" anyone
@@ -86,25 +85,27 @@ function waitlist_taken_sql(): string {
 function waitlist_sweep(mysqli $conn, ?int $courtId = null, ?string $date = null): int {
     if (!groups_ready($conn)) return 0;
     $courtId ??= 0;
-    $date    ??= '';
+    // A day's change can free a time from the evening before to the night after.
+    [$from, $to] = $date === null ? ['1000-01-01', '9999-12-31']
+        : [(new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d'), (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d')];
 
     $again = $conn->prepare(
         "UPDATE waitlist w SET w.status = 'waiting'
-         WHERE w.status = 'notified' AND (? = 0 OR w.court_id = ?) AND (? = '' OR w.booking_date = ?) AND " . waitlist_taken_sql()
+         WHERE w.status = 'notified' AND (? = 0 OR w.court_id = ?) AND w.booking_date BETWEEN ? AND ? AND " . waitlist_taken_sql()
     );
-    $again->bind_param("iiss", $courtId, $courtId, $date, $date);
+    $again->bind_param("iiss", $courtId, $courtId, $from, $to);
     $again->execute();
 
     $free = $conn->prepare(
         "SELECT w.wait_id, w.court_id, w.booking_date, w.start_time, w.end_time, u.phone, c.name AS court_name
          FROM waitlist w JOIN users u ON u.user_id = w.user_id JOIN courts c ON c.court_id = w.court_id
-         WHERE w.status = 'waiting' AND (? = 0 OR w.court_id = ?) AND (? = '' OR w.booking_date = ?)
+         WHERE w.status = 'waiting' AND (? = 0 OR w.court_id = ?) AND w.booking_date BETWEEN ? AND ?
            AND TIMESTAMP(w.booking_date, w.start_time) > NOW()
            AND c.status = 'available' AND c.is_published = 1
            AND NOT " . waitlist_taken_sql() . "
          LIMIT 200"
     );
-    $free->bind_param("iiss", $courtId, $courtId, $date, $date);
+    $free->bind_param("iiss", $courtId, $courtId, $from, $to);
     $free->execute();
     $told = 0;
     foreach ($free->get_result()->fetch_all(MYSQLI_ASSOC) as $w) {
@@ -112,7 +113,7 @@ function waitlist_sweep(mysqli $conn, ?int $courtId = null, ?string $date = null
         $mark->bind_param("i", $w['wait_id']);
         $mark->execute();
         if (!$mark->affected_rows) continue;
-        $vars = ['court' => $w['court_name'], 'when' => $w['booking_date'] . ' ' . substr($w['start_time'], 0, 5) . '-' . substr($w['end_time'], 0, 5)];
+        $vars = ['court' => $w['court_name'], 'when' => $w['booking_date'] . ' ' . clock($w['start_time']) . '-' . clock($w['end_time'])];
         sms_notify((string)$w['phone'], in_both_langs(fn() =>
             __('Wagti: the time you were waiting for is free: :court, :when. Book it before someone else does.', $vars)));
         audit('waitlist.notified', ['wait' => (int)$w['wait_id'], 'court' => (int)$w['court_id']]);
@@ -142,7 +143,7 @@ function waitlist_for_user(mysqli $conn, int $userId, bool $onlyFree = false): a
 function waitlist_book_url(array $w, string $base = ''): string {
     return $base . 'booking.php?' . http_build_query([
         'court_id' => (int)$w['court_id'], 'date' => $w['booking_date'],
-        'start' => substr($w['start_time'], 0, 5), 'end' => substr($w['end_time'], 0, 5),
+        'start' => clock($w['start_time']), 'end' => clock($w['end_time']),
     ]);
 }
 

@@ -60,15 +60,15 @@ if (isPost()) {
     } elseif (!$regBy || $regBy <= new DateTimeImmutable() || $regBy > new DateTimeImmutable($f['date'] . ' ' . normalize_time($f['start']))) {
         $error = __('Registration must close in the future, and no later than the start.');
     } else {
-        $start = normalize_time($f['start']); $end = normalize_time($f['end']);
+        $start = normalize_time($f['start']); $end = slot_end($start, $f['end']);
         $conn->begin_transaction();
         try {
-            $chk = $conn->prepare("SELECT COUNT(*) AS n FROM bookings WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ? AND " . slot_busy() . " FOR UPDATE");
-            $chk->bind_param("isss", $court['court_id'], $f['date'], $end, $start);
-            $chk->execute();
-            if ((int)$chk->get_result()->fetch_assoc()['n'] > 0) {
+            $clash = slot_clash($conn, (int)$court['court_id'], $f['date'], $start, $end, ['lock' => true]);
+            if ($clash !== '') {
                 $conn->rollback();
-                $error = __('The court is already booked at that time. Pick another time for the tournament.');
+                $error = $clash === 'closed'
+                    ? __('The court is closed at that time. Pick another time for the tournament.')
+                    : __('The court is already booked at that time. Pick another time for the tournament.');
             } else {
                 // The court is held for the tournament: a 0 SAR booking in the owner's name.
                 $b = $conn->prepare("INSERT INTO bookings (user_id, court_id, booking_date, start_time, end_time, total_price, status, payment_id)

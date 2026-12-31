@@ -9,6 +9,7 @@
 defined('MALAEB') or exit('Direct access is not allowed.');
 
 require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/slots.php';   // times past midnight, clashes, closed hours
 
 // The sport and status lists live here once. They used to be typed out again in
 // courts.php, add_court.php and edit_court.php, so adding a sport meant
@@ -99,7 +100,11 @@ function validate_slot(string $date, string $start, string $end): string {
     if (!on_half_hour($start) || !on_half_hour($end)) {
         return __('Bookings start and end on the hour or half hour.');
     }
-    if (normalize_time($end) <= normalize_time($start)) {
+    // An end that is not after the start is the next morning (23:00 to 01:00,
+    // includes/slots.php), as long as the whole booking stays within the
+    // longest one allowed. Anything longer was a mistake in the times.
+    $s = normalize_time($start); $e = slot_end($s, $end);
+    if (normalize_time($end) === $s || (slot_overnight($e) && slot_hours($s, $e) > MAX_BOOKING_HOURS)) {
         return __('End time must be after start time.');
     }
 
@@ -111,8 +116,12 @@ function validate_slot(string $date, string $start, string $end): string {
     if ($day > $today->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')) {
         return __('You can only book up to :days days ahead.', ['days' => MAX_BOOKING_DAYS_AHEAD]);
     }
-    if (slot_hours($start, $end) > MAX_BOOKING_HOURS) {
+    if (slot_hours($s, $e) > MAX_BOOKING_HOURS) {
         return __('A single booking can be at most :hours hours.', ['hours' => MAX_BOOKING_HOURS]);
+    }
+    // Today, a time that has already started can't be booked either.
+    if (slot_at($date, $s) <= new DateTimeImmutable()) {
+        return __('This time has already started.');
     }
 
     return '';
@@ -120,8 +129,10 @@ function validate_slot(string $date, string $start, string $end): string {
 
 // Length of a slot in hours. Built from the clock values rather than strtotime()
 // so it cannot be thrown off by the server's timezone or by daylight saving.
+// An end past 24:00 (or, from a form, before the start) is the next day.
 function slot_hours(string $start, string $end): float {
     [$sh, $sm] = array_map('intval', explode(':', $start));
     [$eh, $em] = array_map('intval', explode(':', $end));
-    return (($eh * 60 + $em) - ($sh * 60 + $sm)) / 60;
+    $m = ($eh * 60 + $em) - ($sh * 60 + $sm);
+    return ($m < 0 ? $m + 1440 : $m) / 60;
 }

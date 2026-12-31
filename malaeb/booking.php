@@ -34,7 +34,7 @@ if ($cid && $court && social_ready($conn)) {
     $ch = challenge_find($conn, $cid);
     if ($ch && $ch['status'] === 'accepted' && !$ch['booking_id'] && (int)$ch['home_captain'] === (int)$_SESSION['user_id'] && (int)$ch['court_id'] === $courtId) {
         $challenge = $ch;
-        $fDate = $ch['play_date']; $fStart = substr($ch['start_time'], 0, 5); $fEnd = substr($ch['end_time'], 0, 5);
+        $fDate = $ch['play_date']; $fStart = clock($ch['start_time']); $fEnd = clock($ch['end_time']);
         $fPlayers = max(GROUP_MIN_PLAYERS, min(GROUP_MAX_PLAYERS, challenge_players($conn, $ch)));
     }
 }
@@ -46,6 +46,23 @@ if ($groups) {
     waitlist_sweep($conn);         // and holds that simply ran out are noticed
 }
 
+// A time brought here by a link (the home page's nearest free time, a
+// waiting-list text) is checked again on arrival: it may have gone since.
+$gone = '';
+if (!isPost() && $court && $fDate !== '' && validate_slot($fDate, $fStart, $fEnd) === '') {
+    $s = normalize_time($fStart); $e = slot_end($s, $fEnd);
+    if (slot_clash($conn, $courtId, $fDate, $s, $e) !== '') {
+        $next = court_next_free($conn, $courtId, slot_at($fDate, $s), slot_minutes($e) - slot_minutes($s));
+        $gone = __('This time was taken a moment ago.') . ' ' . ($next
+            ? __('The next free time on this court: :when.', ['when' => ltr_isolate($next->format('Y-m-d') . ' ' . time_range($next->format('H:i'), $next->modify('+' . (slot_minutes($e) - slot_minutes($s)) . ' minutes')->format('H:i')))])
+            : __('Please choose another time.'));
+        if ($next) {
+            $fDate = $next->format('Y-m-d'); $fStart = $next->format('H:i');
+            $fEnd = $next->modify('+' . (slot_minutes($e) - slot_minutes($s)) . ' minutes')->format('H:i');
+        }
+    }
+}
+
 // Join the waiting list for a time that was taken.
 if (isPost() && $court && $groups && input($_POST, 'action') === 'waitlist') {
     csrf_check();
@@ -54,7 +71,7 @@ if (isPost() && $court && $groups && input($_POST, 'action') === 'waitlist') {
     $end   = input($_POST, 'end_time');
     $why = validate_slot($date, $start, $end);
     if ($why === '') {
-        $r = waitlist_join($conn, (int)$_SESSION['user_id'], $courtId, $date, normalize_time($start), normalize_time($end));
+        $r = waitlist_join($conn, (int)$_SESSION['user_id'], $courtId, $date, normalize_time($start), slot_end($start, $end));
         match ($r) {
             'added'  => flash('success', __("You're on the waiting list. We'll text you the moment this time frees up, and it will show at the top of the site.")),
             'exists' => flash('success', __("You're already on the waiting list for this time.")),
@@ -104,7 +121,7 @@ if (isPost() && $court) {
 
     if ($error === '') {
         $start = normalize_time($start);
-        $end   = normalize_time($end);
+        $end   = slot_end($start, $end);      // past 24:00 when it ends after midnight (includes/slots.php)
 
         // Checking "is this slot free?" and then inserting are two separate
         // trips to the database. Two customers booking the same court at the
@@ -114,26 +131,20 @@ if (isPost() && $court) {
         $conn->begin_transaction();
         try {
             // A slot is taken if there's a confirmed booking, OR a still-fresh
-            // pending one someone is paying for right now. Pending holds older
-            // than PENDING_HOLD_MINUTES are ignored, so an abandoned checkout
-            // never locks a slot forever. NOW() and created_at are both DB
-            // server time, so this stays correct whatever PHP's timezone is.
-            $chk = $conn->prepare(
-                "SELECT COUNT(*) AS n FROM bookings
-                 WHERE court_id = ? AND booking_date = ?
-                   AND start_time < ? AND end_time > ?
-                   AND " . slot_busy() . "
-                 FOR UPDATE"
-            );
+            // pending one someone is paying for right now, OR the owner closed
+            // it (booked by phone or at the door). Pending holds older than
+            // PENDING_HOLD_MINUTES are ignored, so an abandoned checkout never
+            // locks a slot forever. One test for the whole site: slot_clash()
+            // in includes/slots.php, across midnight too.
             // Every date asked for: one, or each week of a weekly booking.
             $dates = $weeks > 1
                 ? series_dates($date, $weeks, (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'))
                 : [$date];
-            $free = []; $busy = [];
+            $free = []; $busy = []; $why = '';
             foreach ($dates as $d) {
-                $chk->bind_param("isss", $courtId, $d, $end, $start);
-                $chk->execute();
-                (int)$chk->get_result()->fetch_assoc()['n'] > 0 ? $busy[] = $d : $free[] = $d;
+                $clash = slot_clash($conn, $courtId, $d, $start, $end, ['lock' => true]);
+                if ($clash === '') { $free[] = $d; continue; }
+                $busy[] = $d; $why = $why ?: $clash;
             }
             $taken = $weeks > 1 ? ($busy && !$skipTaken) || count($free) < 2 : (bool)$busy;
 
@@ -159,8 +170,8 @@ if (isPost() && $court) {
                          ['dates' => implode(', ', array_map('ltr_isolate', $busy)), 'count' => count($free)]);
             } elseif ($taken) {
                 $conn->rollback();
-                $error = __("This time slot is already booked. Please choose another time.");
-                if ($groups) $offerWait = ['date' => $date, 'start' => $start, 'end' => $end];
+                $error = slot_clash_message($why);
+                if ($groups && $why === 'booked') $offerWait = ['date' => $date, 'start' => $start, 'end' => $end];
             } elseif ($weeks > 1) {
                 // A weekly booking: one pending booking per free week, all in
                 // one series, paid in one go (series_pay.php).
@@ -229,6 +240,7 @@ if (!$court) {
 } else {
     $alerts = take_flash()->html;
     if ($error) $alerts .= alert_error($error)->html;
+    if ($gone) $alerts .= alert_error($gone)->html;
 
     $playersField = '';
     if ($groups) {
@@ -243,8 +255,8 @@ if (!$court) {
         'csrf'     => csrf_field(),
         'court_id' => $court['court_id'],
         'date'     => $offerWait['date'],
-        'start'    => $offerWait['start'],
-        'end'      => $offerWait['end'],
+        'start'    => clock($offerWait['start']),
+        'end'      => clock($offerWait['end']),
         'time'     => time_range($offerWait['start'], $offerWait['end']),
     ])->html : '';
 

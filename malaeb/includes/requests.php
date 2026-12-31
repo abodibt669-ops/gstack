@@ -41,16 +41,15 @@ function request_candidates(mysqli $conn, array $g, string $position): array {
            AND u.user_id <> ?
            AND NOT EXISTS (SELECT 1 FROM group_shares s WHERE s.group_id = ? AND s.user_id = u.user_id AND s.status = 'paid')
            -- free at that time: no booking of their own, no paid share in another game then
-           AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.user_id = u.user_id AND b.booking_date = ?
-                             AND b.start_time < ? AND b.end_time > ? AND " . slot_busy('b') . ")
+           -- (across midnight too, includes/slots.php)
+           AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.user_id = u.user_id AND " . slot_overlap_sql('b') . " AND " . slot_busy('b') . ")
            AND NOT EXISTS (SELECT 1 FROM group_shares s2 JOIN booking_groups g2 ON g2.group_id = s2.group_id
                              JOIN bookings b2 ON b2.booking_id = g2.booking_id
-                           WHERE s2.user_id = u.user_id AND s2.status = 'paid' AND b2.booking_date = ?
-                             AND b2.start_time < ? AND b2.end_time > ? AND b2.status IN ('pending', 'confirmed'))
+                           WHERE s2.user_id = u.user_id AND s2.status = 'paid' AND " . slot_overlap_sql('b2') . " AND b2.status IN ('pending', 'confirmed'))
          LIMIT 200"
     );
-    $stmt->bind_param("ssiissssss", $g['sport_type'], $position, $g['organizer_id'], $g['group_id'],
-                      $g['booking_date'], $g['end_time'], $g['start_time'], $g['booking_date'], $g['end_time'], $g['start_time']);
+    $when = slot_overlap_binds($g['booking_date'], $g['start_time'], $g['end_time']);
+    $stmt->bind_param("ssiissssssss", $g['sport_type'], $position, $g['organizer_id'], $g['group_id'], ...[...$when, ...$when]);
     $stmt->execute();
     $courtDistrict = district_of($g['location']);
     $out = [];

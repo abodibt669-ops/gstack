@@ -75,8 +75,10 @@ function lang_dir(): string {
 // Wrapping it in Unicode's left-to-right isolate (LRI ... PDI) keeps it in
 // reading order there. They are characters, not markup, so this also works in
 // plain text such as the payment description. English output is unchanged.
+// A time past midnight is stored past 24:00 and shown as the clock reads it
+// (25:00:00 is 01:00, includes/slots.php).
 function time_range(string $start, string $end, string $sep = ' - ', ?string $lang = null): string {
-    return ltr_isolate(substr($start, 0, 5) . $sep . substr($end, 0, 5), $lang);
+    return ltr_isolate(clock($start) . $sep . clock($end), $lang);
 }
 
 // The same for any run of digits and separators that must read left to

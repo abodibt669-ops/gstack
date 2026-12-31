@@ -238,15 +238,18 @@ function slot_cover(mysqli $conn, int $bookingId, int $userId): array {
     $q->execute();
     $b = $q->get_result()->fetch_assoc();
     if (!$b) return [0, 0];
-    $o = $conn->prepare("SELECT booking_id, user_id, start_time, end_time FROM bookings
-                         WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ? AND status = 'confirmed' AND booking_id <> ?");
-    $o->bind_param("isssi", $b['court_id'], $b['booking_date'], $b['end_time'], $b['start_time'], $bookingId);
+    // Across midnight too: minutes are counted from the start of this booking's date.
+    $o = $conn->prepare("SELECT booking_id, user_id, DATEDIFF(booking_date, ?) AS days, start_time, end_time FROM bookings
+                         WHERE court_id = ? AND " . slot_overlap_sql() . " AND status = 'confirmed' AND booking_id <> ?");
+    $binds = slot_overlap_binds($b['booking_date'], $b['start_time'], $b['end_time']);
+    $o->bind_param("sissssi", $b['booking_date'], $b['court_id'], ...[...$binds, $bookingId]);
     $o->execute();
     $others = [];
     foreach ($o->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
         if ((int)$r['user_id'] === $userId) continue;
         if (function_exists('players_ready') && players_ready($conn) && in_array($userId, booking_players($conn, (int)$r['booking_id']), true)) continue;
-        $others[] = [slot_minutes($r['start_time']), slot_minutes($r['end_time'])];
+        $shift = (int)$r['days'] * 1440;
+        $others[] = [slot_minutes($r['start_time']) + $shift, slot_minutes($r['end_time']) + $shift];
     }
     [$from, $to] = [slot_minutes($b['start_time']), slot_minutes($b['end_time'])];
     $steps = 0; $covered = 0;
@@ -255,12 +258,6 @@ function slot_cover(mysqli $conn, int $bookingId, int $userId): array {
         foreach ($others as [$a, $z]) if ($a <= $m && $m + 30 <= $z) { $covered++; break; }
     }
     return [$covered, $steps];
-}
-
-// "18:30" or "18:30:00" as minutes from midnight.
-function slot_minutes(string $t): int {
-    [$h, $m] = array_map('intval', explode(':', $t));
-    return $h * 60 + $m;
 }
 
 // Late cancels whose time has passed: each refunded now, once. Cheap enough
@@ -321,7 +318,7 @@ function refund_tell(mysqli $conn, int $userId, int $bookingId, int $amount): vo
     $q->execute();
     $r = $q->get_result()->fetch_assoc();
     if (!$r) return;
-    $vars = ['court' => $r['name'], 'when' => $r['booking_date'] . ' ' . substr($r['start_time'], 0, 5), 'sar' => halalas_label($amount)];
+    $vars = ['court' => $r['name'], 'when' => $r['booking_date'] . ' ' . clock($r['start_time']), 'sar' => halalas_label($amount)];
     sms_notify((string)$r['phone'], in_both_langs(fn() => __('Wagti: the refund for your cancelled booking at :court, :when, is :sar SAR.', $vars)));
 }
 
@@ -433,7 +430,7 @@ function booking_tell_cancelled(mysqli $conn, int $bookingId, string $why, ?arra
         $p->execute();
         $phones = array_merge($phones, array_column($p->get_result()->fetch_all(MYSQLI_ASSOC), 'phone'));
     }
-    $vars = ['court' => $r['name'], 'when' => $r['booking_date'] . ' ' . substr($r['start_time'], 0, 5), 'pct' => COURT_CANCEL_CREDIT_PERCENT];
+    $vars = ['court' => $r['name'], 'when' => $r['booking_date'] . ' ' . clock($r['start_time']), 'pct' => COURT_CANCEL_CREDIT_PERCENT];
     $text = in_both_langs(fn() => $why === 'court'
         ? __('Wagti: :court cancelled your booking on :when. Your payment is refunded in full, and you get :pct% off your next booking.', $vars)
         : __('Wagti: play at :court on :when was stopped (weather or a fault). Your payment is refunded in full.', $vars));
@@ -460,11 +457,11 @@ function refund_rebooked(mysqli $conn, int $newBookingId): int {
         "SELECT r.user_id, r.payment_id, r.amount_halalas, r.booking_id, r.share_id
          FROM refunds r JOIN bookings b ON b.booking_id = r.booking_id
          WHERE r.reason = 'late' AND r.status = 'done' AND b.cancel_reason = 'customer' AND b.booking_id <> ?
-           AND b.court_id = ? AND b.booking_date = ? AND b.start_time < ? AND b.end_time > ?
+           AND b.court_id = ? AND " . slot_overlap_sql('b') . "
            AND NOT EXISTS (SELECT 1 FROM refunds x WHERE x.reason = 'rebooked' AND x.payment_id = r.payment_id
                              AND x.booking_id = r.booking_id AND x.share_id = r.share_id)"
     );
-    $late->bind_param("iisss", $newBookingId, $nb['court_id'], $nb['booking_date'], $nb['end_time'], $nb['start_time']);
+    $late->bind_param("iissss", $newBookingId, $nb['court_id'], ...slot_overlap_binds($nb['booking_date'], $nb['start_time'], $nb['end_time']));
     $late->execute();
     $done = 0;
     foreach ($late->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {

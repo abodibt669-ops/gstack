@@ -60,7 +60,7 @@ if ($captain && count($members) < TEAM_MAX_MEMBERS) {
 }
 
 // ---- challenges ---------------------------------------------------------------
-$when = fn(array $ch) => ltr_isolate($ch['play_date'] . ' ' . substr($ch['start_time'], 0, 5) . '–' . substr($ch['end_time'], 0, 5));
+$when = fn(array $ch) => ltr_isolate($ch['play_date'] . ' ' . clock($ch['start_time']) . '–' . clock($ch['end_time']));
 $clist = '';
 foreach (team_challenges($conn, (int)$t['team_id']) as $ch) {
     $home = (int)$ch['home_team_id'] === (int)$t['team_id'];

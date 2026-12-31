@@ -23,7 +23,7 @@ $scope  = $isAdmin ? '' : ' AND c.owner_id = ?';
 $sql = "SELECT
           (SELECT COUNT(*) FROM courts c WHERE 1=1" . ($isAdmin ? '' : ' AND c.owner_id = ?') . ") AS courts,
           (SELECT COUNT(*) FROM bookings b JOIN courts c ON c.court_id = b.court_id
-            WHERE b.status = 'confirmed' AND b.booking_date >= CURDATE()" . $scope . ") AS upcoming,
+            WHERE b.status = 'confirmed' AND TIMESTAMP(b.booking_date, b.end_time) > NOW()" . $scope . ") AS upcoming,
           (SELECT COALESCE(SUM(b.total_price),0) FROM bookings b JOIN courts c ON c.court_id = b.court_id
             WHERE b.status = 'confirmed'" . $scope . ") AS revenue";
 $stmt = $conn->prepare($sql);
@@ -73,7 +73,7 @@ $sql = "SELECT b.booking_id, b.booking_date, b.start_time, b.end_time, b.total_p
         FROM bookings b
         JOIN courts c ON c.court_id = b.court_id
         JOIN users  u ON u.user_id  = b.user_id
-        WHERE b.booking_date >= CURDATE() AND b.status <> 'cancelled'"
+        WHERE (b.booking_date >= CURDATE() OR TIMESTAMP(b.booking_date, b.end_time) > NOW()) AND b.status <> 'cancelled'"
         . ($isAdmin ? '' : ' AND c.owner_id = ?') .
       " ORDER BY b.booking_date, b.start_time LIMIT 25";
 $stmt = $conn->prepare($sql);

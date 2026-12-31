@@ -131,7 +131,7 @@ $shareBox = '';
 if ($stage === 'collecting' && ($organizer || ($mine && $mine['status'] === 'paid'))) {
     $msg = __('Join my game at :court on :date, :time. Pay your share (:amount SAR) here:', [
         'court' => $g['court_name'], 'date' => $g['booking_date'],
-        'time' => substr($g['start_time'], 0, 5) . '-' . substr($g['end_time'], 0, 5), 'amount' => $share]);
+        'time' => clock($g['start_time']) . '-' . clock($g['end_time']), 'amount' => $share]);
     $shareBox = view('partials/group_share_box.html', [
         'link'     => $link,
         'whatsapp' => 'https://wa.me/?text=' . rawurlencode($msg . ' ' . $link),

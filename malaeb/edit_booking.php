@@ -44,8 +44,8 @@ if ($booking && $refunds
 // Values shown in the form: whatever was submitted, falling back to what is
 // stored. Without this a rejected edit threw the customer's typing away.
 $formDate  = $booking['booking_date'] ?? '';
-$formStart = substr($booking['start_time'] ?? '', 0, 5);
-$formEnd   = substr($booking['end_time'] ?? '', 0, 5);
+$formStart = $booking ? clock($booking['start_time']) : '';
+$formEnd   = $booking ? clock($booking['end_time']) : '';
 
 if (isPost() && $booking) {
     csrf_check();
@@ -75,27 +75,17 @@ if (isPost() && $booking) {
 
     if ($error === '') {
         $start = normalize_time($start);
-        $end   = normalize_time($end);
+        $end   = slot_end($start, $end);      // past 24:00 when it ends after midnight
 
         $conn->begin_transaction();
         try {
-            // Same test as booking.php: a slot someone is paying for right now
-            // (a fresh pending hold) is taken too. Ignoring those let an edit
-            // move onto a slot mid-payment, and the payer then lost it after
-            // paying.
-            $chk = $conn->prepare(
-                "SELECT COUNT(*) AS n FROM bookings
-                 WHERE court_id = ? AND booking_date = ? AND booking_id <> ?
-                   AND start_time < ? AND end_time > ?
-                   AND " . slot_busy() . "
-                 FOR UPDATE"
-            );
-            $chk->bind_param("isiss", $booking['court_id'], $date, $bid, $end, $start);
-            $chk->execute();
-
-            if ((int)$chk->get_result()->fetch_assoc()['n'] > 0) {
+            // Same test as booking.php (includes/slots.php): a slot someone is
+            // paying for right now (a fresh pending hold) is taken too, and so
+            // is an hour the owner closed.
+            $clash = slot_clash($conn, (int)$booking['court_id'], $date, $start, $end, ['lock' => true, 'except' => [$bid]]);
+            if ($clash !== '') {
                 $conn->rollback();
-                $error = __("This time slot is already booked.");
+                $error = $clash === 'closed' ? slot_clash_message('closed') : __("This time slot is already booked.");
             } else {
                 // total_price is what was paid, and stays what was paid: the
                 // length is unchanged, and a later change to the court's hourly

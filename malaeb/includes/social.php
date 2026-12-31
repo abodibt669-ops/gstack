@@ -251,7 +251,7 @@ function invite_to_game(mysqli $conn, int $me, int $other, int $groupId): string
         $p = $conn->prepare("SELECT phone FROM users WHERE user_id = ?");
         $p->bind_param("i", $other);
         $p->execute();
-        $vars = ['who' => first_name_of($g['organizer_name']), 'sport' => '', 'court' => $g['court_name'], 'when' => $g['booking_date'] . ' ' . substr($g['start_time'], 0, 5)];
+        $vars = ['who' => first_name_of($g['organizer_name']), 'sport' => '', 'court' => $g['court_name'], 'when' => $g['booking_date'] . ' ' . clock($g['start_time'])];
         $sport = $g['sport_type'];
         sms_notify((string)($p->get_result()->fetch_assoc()['phone'] ?? ''), in_both_langs(fn() => __('Wagti: :who invites you to play :sport at :court, :when. Open Wagti to join and pay your share.',
             array_merge($vars, ['sport' => __($sport)]))));

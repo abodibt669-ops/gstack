@@ -39,14 +39,8 @@ try {
     $weeks->execute();
     $taken = 0; $kept = 0; $takenIds = []; $keptIds = [];
     foreach ($weeks->get_result()->fetch_all(MYSQLI_ASSOC) as $w) {
-        $chk = $conn->prepare(
-            "SELECT COUNT(*) AS n FROM bookings
-             WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ?
-               AND booking_id <> ? AND (series_id IS NULL OR series_id <> ?) AND " . slot_busy() . " FOR UPDATE"
-        );
-        $chk->bind_param("isssii", $w['court_id'], $w['booking_date'], $w['end_time'], $w['start_time'], $w['booking_id'], $seriesId);
-        $chk->execute();
-        $clash = (int)$chk->get_result()->fetch_assoc()['n'] > 0;
+        $clash = slot_clash($conn, (int)$w['court_id'], $w['booking_date'], $w['start_time'], $w['end_time'],
+                            ['lock' => true, 'except' => [(int)$w['booking_id']], 'except_series' => $seriesId]) !== '';
         $set = $clash ? 'cancelled' : 'confirmed';
         $up = $conn->prepare("UPDATE bookings SET status = ?, payment_id = ? WHERE booking_id = ?");
         $up->bind_param("ssi", $set, $result['id'], $w['booking_id']);

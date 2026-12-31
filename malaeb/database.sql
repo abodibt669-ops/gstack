@@ -11,6 +11,7 @@
 CREATE DATABASE IF NOT EXISTS malaeb_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE malaeb_db;
 
+DROP TABLE IF EXISTS court_closures;
 DROP TABLE IF EXISTS court_prices;
 DROP TABLE IF EXISTS booking_series;
 DROP TABLE IF EXISTS player_points;
@@ -698,6 +699,25 @@ CREATE TABLE match_no_shows (
     CONSTRAINT fk_noshow_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE,
     CONSTRAINT fk_noshow_reporter FOREIGN KEY (reporter_id) REFERENCES users(user_id) ON DELETE CASCADE,
     CONSTRAINT fk_noshow_player FOREIGN KEY (player_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- An hour (or more) an owner closed on one court: booked by phone or at the
+-- door, or closed for any other reason. Nobody can book it on the site
+-- (migrations/019_court_closures.sql). Same time rules as a booking:
+-- end_time past 24:00 when it runs past midnight.
+CREATE TABLE court_closures (
+    closure_id  INT AUTO_INCREMENT PRIMARY KEY,
+    court_id    INT NOT NULL,
+    closed_date DATE NOT NULL,
+    start_time  TIME NOT NULL,
+    end_time    TIME NOT NULL,
+    note        VARCHAR(80) NOT NULL DEFAULT '',
+    created_by  INT NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_closure_court_date (court_id, closed_date),
+    CONSTRAINT fk_closure_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
+    CONSTRAINT fk_closure_user FOREIGN KEY (created_by) REFERENCES users(user_id) ON DELETE SET NULL,
+    CONSTRAINT chk_closure_times CHECK (end_time > start_time AND end_time <= '32:00:00')
 );
 
 -- A monthly tournament's entry is one of the player's Wagti teams (teams is made above).

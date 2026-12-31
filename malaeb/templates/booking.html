@@ -20,6 +20,7 @@
 
       <label for="end_time">{{t:End time}}</label>
       <input type="time" id="end_time" name="end_time" step="1800" value="{{f_end}}" required>
+      <p class="form-hint" id="endsNextDay" hidden>{{t:Ends after midnight, on the next day.}}</p>
       {{players_field}}
       {{weeks_field}}
       {{extras_field}}

@@ -79,7 +79,7 @@ $amountLabel   = halalas_label($amountHalalas);
 // The date and time read left to right on the Arabic page too (ltr_isolate).
 $description   = __($b['sport_type']) . ' — ' . $b['court_name']
                . ' (' . ltr_isolate($b['booking_date'] . ' '
-               . substr($b['start_time'], 0, 5) . '–' . substr($b['end_time'], 0, 5)) . ')'
+               . clock($b['start_time']) . '–' . clock($b['end_time'])) . ')'
                . (($xl = extras_label(booking_extras($conn, (int)$b['booking_id']))) !== '' ? ' — ' . $xl : '');
 
 // Simulate-mode local checkout screen (stands in for the Moyasar page).

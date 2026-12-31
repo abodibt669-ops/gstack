@@ -163,7 +163,7 @@ function challenge_propose(mysqli $conn, array $t, int $me, int $otherId, int $c
     if (!$c->get_result()->fetch_assoc()) return [0, __('Choose a :sport court.', ['sport' => __($t['sport'])])];
     $why = validate_slot($date, $start, $end);
     if ($why !== '') return [0, $why];
-    $s = normalize_time($start); $e = normalize_time($end);
+    $s = normalize_time($start); $e = slot_end($s, $end);      // past 24:00 after midnight
     $i = $conn->prepare("INSERT INTO team_challenges (home_team_id, away_team_id, court_id, play_date, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)");
     $i->bind_param("iiisss", $t['team_id'], $otherId, $courtId, $date, $s, $e);
     $i->execute();

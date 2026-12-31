@@ -33,7 +33,7 @@ foreach (open_matches($conn, $sport ?: null) as $g) {
         'sport'     => __($g['sport_type']),
         'court'     => $g['court_name'],
         'location'  => $g['location'],
-        'when'      => ltr_isolate($g['booking_date'] . ' ' . substr($g['start_time'], 0, 5) . '–' . substr($g['end_time'], 0, 5)),
+        'when'      => ltr_isolate($g['booking_date'] . ' ' . clock($g['start_time']) . '–' . clock($g['end_time'])),
         'places'    => __(':open of :players places open', ['open' => $g['open_places'], 'players' => (int)$g['players']]),
         'level'     => __('Levels :lo to :hi', ['lo' => $lo, 'hi' => $hi]),
         'share'     => halalas_label((int)$g['share_halalas']),

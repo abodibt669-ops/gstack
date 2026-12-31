@@ -4,6 +4,7 @@ const AR = document.documentElement.lang === "ar";
 const TXT = {
   sar: AR ? " ر.س" : " SAR",
   endAfterStart: AR ? "وقت النهاية لازم يكون بعد وقت البداية." : "End time must be after start time.",
+  longest: AR ? "أطول حجز ٨ ساعات." : "A single booking can be at most 8 hours.",
   each: AR ? " لكل لاعب" : " each",
 };
 
@@ -39,6 +40,13 @@ document.addEventListener("DOMContentLoaded", () => {
       const [h, m] = value.split(":").map(Number);
       return h * 60 + m;
     };
+    // An end that is not after the start is the next morning (23:00 to 01:00),
+    // as the server reads it (includes/slots.php): minutes past midnight + 24h.
+    const endMinutes = () => {
+      const s = minutes(startInput.value), e = minutes(endInput.value);
+      return e > s ? e : e + 1440;
+    };
+    const nextDay = document.getElementById("endsNextDay");
 
     function updatePrice() {
       if (!priceBox) return;
@@ -46,15 +54,22 @@ document.addEventListener("DOMContentLoaded", () => {
         priceBox.textContent = "--";
         return;
       }
-      const hours = (minutes(endInput.value) - minutes(startInput.value)) / 60;
+      const hours = minutes(endInput.value) === minutes(startInput.value) ? 0 : (endMinutes() - minutes(startInput.value)) / 60;
+      if (nextDay) nextDay.hidden = !(hours > 0 && endMinutes() > 1440);
       const n = players ? parseInt(players.value, 10) || 1 : 1;
       let total = hours * rate;
       if (rules.length && dateInput && dateInput.value && hours > 0) {
-        const day = DAYS[new Date(dateInput.value + "T12:00:00").getDay()];
+        // Half hour by half hour, each on its own day (after midnight it is
+        // the next day), as price_for_slot() does on the server.
+        const first = new Date(dateInput.value + "T12:00:00").getDay();
         total = 0;
-        for (let m = minutes(startInput.value); m < minutes(endInput.value); m += 30) {
+        for (let m = minutes(startInput.value); m < endMinutes(); m += 30) {
+          const w = (first + Math.floor(m / 1440)) % 7, mm = m % 1440;
           let r = rate;
-          rules.forEach((x) => { if (x.d.split(",").includes(day) && minutes(x.s) <= m && m + 30 <= minutes(x.e)) r = Math.min(r, x.p); });
+          rules.forEach((x) => {
+            const on = x.d.split(","), a = minutes(x.s), z = minutes(x.e);
+            if ((on.includes(DAYS[w]) && a <= mm && mm + 30 <= z) || (on.includes(DAYS[(w + 6) % 7]) && a <= mm + 1440 && mm + 1470 <= z)) r = Math.min(r, x.p);
+          });
           total += r / 2;
         }
       }
@@ -86,9 +101,13 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!startInput.value || !endInput.value) return;
       // Compare the times as numbers. Comparing "9:00" < "18:00" as text works
       // by luck only while every value has a leading zero.
-      if (minutes(endInput.value) <= minutes(startInput.value)) {
+      const length = endMinutes() - minutes(startInput.value);
+      if (minutes(endInput.value) === minutes(startInput.value) || (length > 8 * 60 && endMinutes() > 1440)) {
         e.preventDefault();
         alert(TXT.endAfterStart);
+      } else if (length > 8 * 60) {
+        e.preventDefault();
+        alert(TXT.longest);
       }
     });
   }

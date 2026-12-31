@@ -86,7 +86,8 @@ const EXTRA_KINDS = [
 define('NUMBERS_WEEKS', feature_int('WAGTI_NUMBERS_WEEKS', 8, 2, 52));
 define('NUMBERS_EMPTY_PERCENT', feature_int('WAGTI_NUMBERS_EMPTY_PERCENT', 25, 1, 100));
 define('NUMBERS_DAY_FROM', feature_int('WAGTI_NUMBERS_DAY_FROM', 6, 0, 23));
-define('NUMBERS_DAY_TO', feature_int('WAGTI_NUMBERS_DAY_TO', 24, 1, 24));
+// Up to 30: past 24 looks into the small hours (28 = until 4 AM), for courts open late.
+define('NUMBERS_DAY_TO', feature_int('WAGTI_NUMBERS_DAY_TO', 24, 1, 30));
 
 // --- the player card --------------------------------------------------
 // A photo can be at most this big as uploaded (php.ini's upload_max_filesize

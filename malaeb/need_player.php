@@ -68,7 +68,7 @@ if (isPost()) {
             $ins->execute();
             if ($ins->affected_rows) {
                 $vars = ['who' => explode(' ', trim($g['organizer_name']))[0], 'position' => '', 'court' => $g['court_name'],
-                         'when' => $g['booking_date'] . ' ' . substr($g['start_time'], 0, 5)];
+                         'when' => $g['booking_date'] . ' ' . clock($g['start_time'])];
                 $pos = $req['position']; $sport = $g['sport_type'];
                 sms_notify((string)$p['phone'], in_both_langs(fn() => __('Wagti: :who\'s team needs a :position at :court, :when. Open Wagti to join and pay your share.',
                     array_merge($vars, ['position' => position_label($sport, $pos)]))));

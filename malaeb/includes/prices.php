@@ -22,15 +22,22 @@ function prices_ready(mysqli $conn): bool {
 
 // Pure: the price of one slot. $rules: [['days' => 'sun,mon', 'start_time' => '06:00:00',
 // 'end_time' => '16:00:00', 'price_per_hour' => '120.00'], ...].
+// Past midnight each half hour is on the next day: a booking from Thursday
+// 23:00 to 01:00 pays Friday's price after midnight. A rule may run past
+// midnight too (Thursday 22:00 to 02:00 is end_time 26:00:00); it then
+// covers the first hours of Friday.
 function price_for_slot(float $base, array $rules, string $date, string $start, string $end): float {
-    $day = PRICE_DAYS[(int)date('w', strtotime($date))];
-    $toMin = fn(string $t) => (int)substr($t, 0, 2) * 60 + (int)substr($t, 3, 2);
+    $first = (int)date('w', strtotime($date));
     $total = 0.0;
-    for ($m = $toMin($start); $m < $toMin($end); $m += 30) {
+    for ($m = slot_minutes($start); $m < slot_minutes($end); $m += 30) {
+        $day = PRICE_DAYS[($first + intdiv($m, 1440)) % 7];
+        $eve = PRICE_DAYS[($first + intdiv($m, 1440) + 6) % 7];
+        $mm  = $m % 1440;
         $rate = $base;
         foreach ($rules as $r) {
-            if (in_array($day, explode(',', $r['days']), true)
-                && $toMin($r['start_time']) <= $m && $m + 30 <= $toMin($r['end_time'])) {
+            $on = explode(',', $r['days']); $a = slot_minutes($r['start_time']); $z = slot_minutes($r['end_time']);
+            if ((in_array($day, $on, true) && $a <= $mm && $mm + 30 <= $z)
+                || (in_array($eve, $on, true) && $a <= $mm + 1440 && $mm + 1470 <= $z)) {
                 $rate = min($rate, (float)$r['price_per_hour']);
             }
         }

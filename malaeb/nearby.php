@@ -12,7 +12,7 @@ $games = array_values(array_filter(my_open_games($conn, $me), fn($g) => $g['spor
 $rows = '';
 foreach (players_near($conn, $me, $sport) as $p) {
     $opts = '';
-    foreach ($games as $g) $opts .= '<option value="' . (int)$g['group_id'] . '">' . e($g['booking_date'] . ' ' . substr($g['start_time'], 0, 5)) . '</option>';
+    foreach ($games as $g) $opts .= '<option value="' . (int)$g['group_id'] . '">' . e($g['booking_date'] . ' ' . clock($g['start_time'])) . '</option>';
     $rows .= view('partials/nearby_row.html', [
         'href'     => 'player.php?id=' . $p['user_id'],
         'name'     => $p['first_name'],

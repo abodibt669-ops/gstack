@@ -84,14 +84,15 @@ function month_nights(string $month, array $weekdays, DateTimeImmutable $after, 
     return $out;
 }
 
-// The match slots in one night's window.
+// The match slots in one night's window. A night may run past midnight: its
+// end (and the late matches' times) are then past 24:00 (includes/slots.php).
 function night_slots(string $start, string $end, int $minutes): array {
-    $s = new DateTimeImmutable('2000-01-01 ' . $start);
-    $e = new DateTimeImmutable('2000-01-01 ' . $end);
+    $s = slot_minutes($start);
+    $e = slot_minutes(slot_end($start, $end));
     $out = [];
-    while ($minutes > 0 && ($n = $s->modify("+{$minutes} minutes")) <= $e) {
-        $out[] = [$s->format('H:i:s'), $n->format('H:i:s')];
-        $s = $n;
+    while ($minutes > 0 && $s + $minutes <= $e) {
+        $out[] = [slot_time($s), slot_time($s + $minutes)];
+        $s += $minutes;
     }
     return $out;
 }
@@ -161,7 +162,8 @@ function league_create(mysqli $conn, array $court, int $owner, array $f): array 
     if (!$district) return [0, __('This court\'s address does not start with a district Wagti knows, so it cannot hold a district tournament.')];
     if (!$f['days']) return [0, __('Pick at least one match night.')];
     if (!valid_time($f['start']) || !valid_time($f['end'])) return [0, __('Please choose a valid start and end time.')];
-    $start = normalize_time($f['start']); $end = normalize_time($f['end']);
+    $start = normalize_time($f['start']); $end = slot_end($start, $f['end']);
+    if (slot_hours($start, $end) > MAX_BOOKING_HOURS) return [0, __('A match night can be at most :hours hours.', ['hours' => MAX_BOOKING_HOURS])];
     if (!in_array((int)$f['minutes'], LEAGUE_MATCH_MINUTES, true)) return [0, __('Choose how long a match is.')];
     $slots = night_slots($start, $end, (int)$f['minutes']);
     if (!$slots) return [0, __('The match night is shorter than one match.')];
@@ -183,13 +185,13 @@ function league_create(mysqli $conn, array $court, int $owner, array $f): array 
     }
     $conn->begin_transaction();
     try {
-        $chk = $conn->prepare("SELECT COUNT(*) AS n FROM bookings WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ? AND " . slot_busy() . " FOR UPDATE");
         foreach ($nights as $d) {
-            $chk->bind_param("isss", $court['court_id'], $d, $end, $start);
-            $chk->execute();
-            if ((int)$chk->get_result()->fetch_assoc()['n'] > 0) {
+            $clash = slot_clash($conn, (int)$court['court_id'], $d, $start, $end, ['lock' => true]);
+            if ($clash !== '') {
                 $conn->rollback();
-                return [0, __('The court is already booked on :date at that time. Choose other nights or another time.', ['date' => $d])];
+                return [0, $clash === 'closed'
+                    ? __('The court is closed on :date at that time. Choose other nights or another time.', ['date' => $d])
+                    : __('The court is already booked on :date at that time. Choose other nights or another time.', ['date' => $d])];
             }
         }
         $b = $conn->prepare("INSERT INTO bookings (user_id, court_id, booking_date, start_time, end_time, total_price, status, payment_id) VALUES (?, ?, ?, ?, ?, 0, 'confirmed', 'tournament')");
@@ -327,7 +329,7 @@ function league_match_find(mysqli $conn, int $matchId): ?array {
 }
 
 function match_over(array $m): bool {
-    return new DateTimeImmutable($m['play_date'] . ' ' . $m['end_time']) <= new DateTimeImmutable();
+    return slot_at($m['play_date'], $m['end_time']) <= new DateTimeImmutable();
 }
 
 // The shared step: a captain ($side 'home' or 'away') gives a score on a row

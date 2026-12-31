@@ -34,7 +34,7 @@ $inviteForm = function (int $uid) use ($games): string {
     if (!$games) return '';
     $opts = '';
     foreach ($games as $g) {
-        $opts .= '<option value="' . (int)$g['group_id'] . '">' . e(__($g['sport_type']) . ' · ' . $g['booking_date'] . ' ' . substr($g['start_time'], 0, 5)) . '</option>';
+        $opts .= '<option value="' . (int)$g['group_id'] . '">' . e(__($g['sport_type']) . ' · ' . $g['booking_date'] . ' ' . clock($g['start_time'])) . '</option>';
     }
     return view('partials/invite_game_form.html', ['csrf' => csrf_field(), 'user_id' => $uid, 'options' => raw($opts), 'back' => 'friends'])->html;
 };

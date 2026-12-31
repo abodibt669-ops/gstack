@@ -91,18 +91,10 @@ if (!$result['paid']) {
 // it while this payment was in flight.
 $conn->begin_transaction();
 try {
-    $chk = $conn->prepare(
-        "SELECT COUNT(*) AS n FROM bookings
-         WHERE court_id = ? AND booking_date = ?
-           AND start_time < ? AND end_time > ?
-           AND booking_id <> ?
-           AND " . slot_busy() . "
-         FOR UPDATE"
-    );
-    // start_time < end, end_time > start (same overlap test as booking.php)
-    $chk->bind_param("isssi", $b['court_id'], $b['booking_date'], $b['end_time'], $b['start_time'], $bookingId);
-    $chk->execute();
-    $clash = (int)$chk->get_result()->fetch_assoc()['n'] > 0;
+    // The same test as booking.php (includes/slots.php): another booking, or
+    // an hour the owner closed after this hold ran out.
+    $clash = slot_clash($conn, (int)$b['court_id'], $b['booking_date'], $b['start_time'], $b['end_time'],
+                        ['lock' => true, 'except' => [$bookingId]]) !== '';
 
     if ($clash) {
         // The slot was taken while payment was processing. Release this booking

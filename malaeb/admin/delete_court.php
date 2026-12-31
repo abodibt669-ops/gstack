@@ -19,7 +19,7 @@ $id = (int)($_POST['court_id'] ?? 0);
 // the existing ones intact.
 $chk = $conn->prepare(
     "SELECT COUNT(*) AS n FROM bookings
-     WHERE court_id = ? AND status = 'confirmed' AND booking_date >= CURDATE()"
+     WHERE court_id = ? AND status = 'confirmed' AND TIMESTAMP(booking_date, end_time) > NOW()"
 );
 $chk->bind_param("i", $id);
 $chk->execute();

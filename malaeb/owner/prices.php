@@ -34,14 +34,15 @@ if (isPost()) {
         $error = __('Choose at least one day.');
     } elseif (!valid_time($f['start']) || !valid_time($f['end']) || !on_half_hour($f['start']) || !on_half_hour($f['end'])) {
         $error = __('Times must be on the hour or half hour.');
-    } elseif (normalize_time($f['end']) <= normalize_time($f['start'])) {
+    } elseif (normalize_time($f['end']) === normalize_time($f['start'])) {
+        // An end before the start runs past midnight (22:00 to 02:00).
         $error = __('End time must be after start time.');
     } elseif (!is_numeric($f['price']) || (float)$f['price'] <= 0 || (float)$f['price'] >= (float)$court['price_per_hour']) {
         $error = __('The quiet-hours price must be more than 0 and less than the court\'s price (:price SAR).',
                     ['price' => number_format((float)$court['price_per_hour'], 0)]);
     } else {
         $days = implode(',', $f['days']);
-        $s = normalize_time($f['start']); $e2 = normalize_time($f['end']); $p = round((float)$f['price'], 2);
+        $s = normalize_time($f['start']); $e2 = slot_end($s, $f['end']); $p = round((float)$f['price'], 2);
         $ins = $conn->prepare("INSERT INTO court_prices (court_id, days, start_time, end_time, price_per_hour) VALUES (?, ?, ?, ?, ?)");
         $ins->bind_param("isssd", $courtId, $days, $s, $e2, $p);
         $ins->execute();

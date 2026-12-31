@@ -85,7 +85,7 @@ $credit = credit_offer($conn, (int)$_SESSION['user_id'], 'share', $shareId, (int
 $due = (int)$share['amount_halalas'] - $disc - $credit;
 $amountLabel = halalas_label($due);
 $description = __('Group booking') . ' — ' . __($g['sport_type']) . ' — ' . $g['court_name']
-             . ' (' . ltr_isolate($g['booking_date'] . ' ' . substr($g['start_time'], 0, 5) . '–' . substr($g['end_time'], 0, 5)) . ')'
+             . ' (' . ltr_isolate($g['booking_date'] . ' ' . clock($g['start_time']) . '–' . clock($g['end_time'])) . ')'
              . ((int)$share['covers'] > 1 ? ' — ' . __(':count places', ['count' => (int)$share['covers']]) : '')
              . (($xl = extras_label(booking_extras($conn, (int)$g['booking_id']))) !== '' ? ' — ' . $xl : '')
              . ($disc ? ' — ' . __(':points points: −:sar SAR', ['points' => $ptsUsed, 'sar' => halalas_label($disc)]) : '');

@@ -160,7 +160,7 @@ $series_actions = function (array $b) use ($lastWeek, $conn): string {
     if (isset($lastWeek[$sid]) && $lastWeek[$sid]['last'] === $b['booking_date']) {
         $next = (new DateTimeImmutable($b['booking_date']))->modify('+7 days')->format('Y-m-d');
         $out .= '<a class="btn btn-primary btn-sm" href="booking.php?' . e(http_build_query(['court_id' => (int)$b['court_id'], 'date' => $next,
-                'start' => substr($b['start_time'], 0, 5), 'end' => substr($b['end_time'], 0, 5), 'weeks' => max(2, (int)$lastWeek[$sid]['n'])])) . '">'
+                'start' => clock($b['start_time']), 'end' => clock($b['end_time']), 'weeks' => max(2, (int)$lastWeek[$sid]['n'])])) . '">'
               . e(__('Continue weekly')) . '</a>';
     }
     return $out;

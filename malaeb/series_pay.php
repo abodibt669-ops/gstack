@@ -38,7 +38,7 @@ $n->bind_param("i", $seriesId);
 $n->execute();
 $weeks = (int)$n->get_result()->fetch_assoc()['n'];
 $description = __('Weekly booking') . ' — ' . __($s['sport_type']) . ' — ' . $s['court_name'] . ' ('
-             . __(':count weeks', ['count' => $weeks]) . ', ' . ltr_isolate(substr($s['start_time'], 0, 5) . '–' . substr($s['end_time'], 0, 5)) . ')';
+             . __(':count weeks', ['count' => $weeks]) . ', ' . ltr_isolate(clock($s['start_time']) . '–' . clock($s['end_time'])) . ')';
 // Extras come with every week.
 $fw = $conn->prepare("SELECT MIN(booking_id) AS b FROM bookings WHERE series_id = ?");
 $fw->bind_param("i", $seriesId);

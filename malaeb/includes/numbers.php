@@ -27,7 +27,9 @@ function numbers_empty_ranges(array $counts, int $weeks, int $fromHour, int $toH
     for ($d = 0; $d < 7; $d++) {
         $ranges = [];
         for ($m = $fromHour * 60; $m < $toHour * 60; $m += 30) {
-            $empty = (($counts[$d][$m] ?? 0) * 100) < $pct * $weeks;
+            // Past midnight (NUMBERS_DAY_TO over 24): the early hours of the next weekday.
+            $n = $m < 1440 ? ($counts[$d][$m] ?? 0) : ($counts[($d + 1) % 7][$m - 1440] ?? 0);
+            $empty = ($n * 100) < $pct * $weeks;
             if (!$empty) continue;
             $last = count($ranges) - 1;
             if ($last >= 0 && $ranges[$last][1] === $m) $ranges[$last][1] = $m + 30;
@@ -39,6 +41,7 @@ function numbers_empty_ranges(array $counts, int $weeks, int $fromHour, int $toH
 }
 
 function numbers_clock(int $minutes): string {
+    $minutes %= 1440;                      // 25:00 reads 01:00
     return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
 }
 
@@ -75,13 +78,16 @@ function numbers_income(mysqli $conn, array $bookings): array {
     return [$all - $extras, $extras];
 }
 
-// How often each weekday's half hours were booked in these bookings.
+// How often each weekday's half hours were booked in these bookings. After
+// midnight a half hour counts on the next weekday (Thursday 23:00 to 01:00
+// is Thursday 23:00-24:00 and Friday 00:00-01:00).
 function numbers_counts(array $bookings): array {
     $counts = [];
     foreach ($bookings as $b) {
         $d = (int)(new DateTimeImmutable($b['booking_date']))->format('w');
         for ($m = slot_minutes($b['start_time']); $m < slot_minutes($b['end_time']); $m += 30) {
-            $counts[$d][$m] = ($counts[$d][$m] ?? 0) + 1;
+            $day = ($d + intdiv($m, 1440)) % 7; $mm = $m % 1440;
+            $counts[$day][$mm] = ($counts[$day][$mm] ?? 0) + 1;
         }
     }
     return $counts;

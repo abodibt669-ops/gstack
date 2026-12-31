@@ -128,7 +128,7 @@ if ($monthly) {
             ? score_form($self, ['id' => $id, 'action' => 'score', 'match_id' => (int)$mt['match_id']], $mt, $side, $mt['home_name'], $mt['away_name']) : '';
         $rowsM .= view('partials/league_match_row.html', [
             'mine'  => $side ? 'is-mine' : '',
-            'when'  => raw(ltr_isolate($mt['play_date'] . ' ' . substr($mt['start_time'], 0, 5))),
+            'when'  => raw(ltr_isolate($mt['play_date'] . ' ' . clock($mt['start_time']))),
             'home'  => $mt['home_name'], 'away' => $mt['away_name'],
             'score' => $mt['status'] === 'played' ? $mt['home_score'] . ' – ' . $mt['away_score'] : __('v'),
             'state' => $mt['status'] === 'played' ? '' : result_line($mt, $over),   // a played match shows its score in the row
