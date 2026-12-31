@@ -262,6 +262,19 @@ function challenge_report(mysqli $conn, array $ch, int $me, string $who): string
     return '';
 }
 
+// With migration 018: each captain gives the score; it counts once both give
+// the same one (includes/leagues.php, result_give).
+function challenge_report_score(mysqli $conn, array $ch, int $me, ?int $h, ?int $a): string {
+    if ($h === null || $a === null) return __('Give both scores, as whole numbers.');
+    if ($ch['status'] !== 'accepted') return __('This result is already settled.');
+    if (!challenge_played($conn, $ch)) return __('The result can be given once the game has been played.');
+    $side = (int)$ch['home_captain'] === $me ? 'home' : ((int)$ch['away_captain'] === $me ? 'away' : null);
+    if ($side === null) return __('Only the two captains can give the result.');
+    $st = result_give($conn, 'team_challenges', (int)$ch['challenge_id'], $side, $h, $a);
+    audit('challenge.reported', ['challenge' => (int)$ch['challenge_id'], 'by' => $side, 'state' => $st['state']]);
+    return '';
+}
+
 // The team ranking of a district in a sport.
 function team_ranking(mysqli $conn, string $district, string $sport): array {
     $s = $conn->prepare("SELECT team_id, name FROM teams WHERE district = ? AND sport = ?");
@@ -279,6 +292,18 @@ function team_ranking(mysqli $conn, string $district, string $sport): array {
         $q->execute();
         $r = $q->get_result()->fetch_assoc();
         $w = (int)$r['wins']; $d = (int)$r['draws']; $l = (int)$r['losses'];
+        if (function_exists('leagues_ready') && leagues_ready($conn)) {      // monthly tournament matches count too
+            $m = $conn->prepare("SELECT
+                    SUM((h.squad_id = ? AND m.result = 'home') OR (a.squad_id = ? AND m.result = 'away')) AS wins,
+                    SUM(m.result = 'draw') AS draws,
+                    SUM((h.squad_id = ? AND m.result = 'away') OR (a.squad_id = ? AND m.result = 'home')) AS losses
+                 FROM tournament_matches m JOIN tournament_teams h ON h.team_id = m.home_entry JOIN tournament_teams a ON a.team_id = m.away_entry
+                 WHERE (h.squad_id = ? OR a.squad_id = ?) AND m.status = 'played'");
+            $m->bind_param("iiiiii", $id, $id, $id, $id, $id, $id);
+            $m->execute();
+            $lr = $m->get_result()->fetch_assoc();
+            $w += (int)$lr['wins']; $d += (int)$lr['draws']; $l += (int)$lr['losses'];
+        }
         if ($w + $d + $l === 0) continue;                     // a team appears once it has an agreed result
         $team = team_find($conn, $id);
         $rows[] = ['team_id' => $id, 'name' => $t['name'], 'wins' => $w, 'draws' => $d, 'losses' => $l,

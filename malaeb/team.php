@@ -12,6 +12,8 @@ $captain = (int)$t['captain_id'] === $me;
 $members = team_members($conn, $t);
 $isMember = in_array($me, array_column(array_filter($members, fn($m) => $m['status'] === 'member'), 'user_id'), true);
 $error = '';
+$scores = leagues_ready($conn);                 // with 018 each captain gives the score
+if ($scores) results_expire($conn);
 
 if (isPost()) {
     csrf_check();
@@ -27,10 +29,12 @@ if (isPost()) {
                                           input($_POST, 'play_date'), input($_POST, 'start_time'), input($_POST, 'end_time'));
         if ($id) flash('success', __('Challenge sent. Their captain gets a text and answers from their team page.'));
     } elseif (in_array($action, ['accept', 'decline', 'cancel', 'report'], true) && ($ch = challenge_find($conn, (int)($_POST['challenge_id'] ?? 0)))) {
-        $error = $action === 'report' ? challenge_report($conn, $ch, $me, input($_POST, 'who')) : challenge_answer($conn, $ch, $me, $action);
+        $error = $action !== 'report' ? challenge_answer($conn, $ch, $me, $action)
+               : ($scores ? challenge_report_score($conn, $ch, $me, valid_score(input($_POST, 'home')), valid_score(input($_POST, 'away')))
+                          : challenge_report($conn, $ch, $me, input($_POST, 'who')));
         if ($error === '') flash('success', match ($action) {
             'accept' => __('Challenge accepted. Their captain now books the court for both teams.'),
-            'report' => __('Thanks. The result counts once both captains say the same.'),
+            'report' => $scores ? __('Thanks. The score counts once both captains give the same one.') : __('Thanks. The result counts once both captains say the same.'),
             default  => __('Done.'),
         });
     }
@@ -63,7 +67,9 @@ foreach (team_challenges($conn, (int)$t['team_id']) as $ch) {
     $btn = fn(string $a, string $label, string $cls, array $extra = []) => post_button($self, ['action' => $a, 'challenge_id' => (int)$ch['challenge_id'], 'team_id' => (int)$t['team_id']] + $extra, $label, $cls)->html;
     $res = challenge_result($ch['home_report'], $ch['away_report']);
     $state = match (true) {
-        $ch['result'] !== null => $ch['result'] === 'draw' ? __('Draw') : (($ch['result'] === 'home') === $home ? __('Won') : __('Lost')),
+        $ch['result'] !== null => ($ch['result'] === 'draw' ? __('Draw') : (($ch['result'] === 'home') === $home ? __('Won') : __('Lost')))
+                                  . ($scores && $ch['home_score'] !== null ? ' · ' . $ch['home_score'] . ' – ' . $ch['away_score'] : ''),
+        $ch['status'] === 'no_result' || ($scores && $ch['booking_id'] && challenge_played($conn, $ch)) => result_line($ch, true),
         $ch['status'] === 'proposed' => __('Waiting for an answer'),
         $ch['status'] === 'declined' => __('Declined'),
         $ch['status'] === 'cancelled' => __('Cancelled'),
@@ -81,7 +87,9 @@ foreach (team_challenges($conn, (int)$t['team_id']) as $ch) {
     if ($ch['booking_id'] && $isMember && !challenge_played($conn, $ch) && ($g = group_find($conn, 'booking', (int)$ch['booking_id']))) {
         $acts .= '<a class="btn btn-dark btn-sm" href="group.php?t=' . e($g['token']) . '">' . e(__('Pay my share')) . '</a>';
     }
-    if ($captain && challenge_played($conn, $ch) && $ch['result'] === null) {
+    if ($scores && $captain && $ch['status'] === 'accepted' && challenge_played($conn, $ch)) {
+        $acts .= score_form($self, ['team_id' => (int)$t['team_id'], 'action' => 'report', 'challenge_id' => (int)$ch['challenge_id']], $ch, $home ? 'home' : 'away', $ch['home_name'], $ch['away_name']);
+    } elseif (!$scores && $captain && challenge_played($conn, $ch) && $ch['result'] === null) {
         $mineSays = $home ? $ch['home_report'] : $ch['away_report'];
         $us = $home ? 'home' : 'away'; $them = $home ? 'away' : 'home';
         foreach ([$us => __('We won'), $them => __('They won'), 'draw' => __('Draw')] as $who => $label) {

@@ -8,6 +8,8 @@ if (!tournaments_ready($conn)) redirect('dashboard.php');
 $me = (int)$_SESSION['user_id'];
 $isAdmin = isAdmin();
 $error = '';
+$mError = '';
+$m = ['court' => '', 'name' => '', 'month' => '', 'days' => [4], 'start' => '18:00', 'end' => '22:00', 'minutes' => '60', 'teams' => '6', 'size' => '5', 'fee' => '', 'reg_date' => '', 'reg_time' => '20:00'];
 $f = ['court' => '', 'name' => '', 'date' => '', 'start' => '', 'end' => '', 'size' => '5', 'teams' => '8', 'fee' => '', 'reg_date' => '', 'reg_time' => '20:00'];
 
 if (isPost()) {
@@ -22,13 +24,28 @@ if (isPost()) {
         }
         redirect('tournaments.php');
     }
-    foreach (['court' => 'court_id', 'name' => 'name', 'date' => 'play_date', 'start' => 'start_time', 'end' => 'end_time',
+    if (input($_POST, 'action') === 'monthly' && leagues_ready($conn)) {
+        foreach (['court' => 'court_id', 'name' => 'name', 'month' => 'league_month', 'start' => 'start_time', 'end' => 'end_time', 'minutes' => 'match_minutes',
+                  'teams' => 'max_teams', 'size' => 'team_size', 'fee' => 'fee', 'reg_date' => 'register_date', 'reg_time' => 'register_time'] as $k => $field) {
+            $m[$k] = input($_POST, $field);
+        }
+        $m['days'] = array_values(array_unique(array_map('intval', array_filter((array)($_POST['days'] ?? []), fn($d) => is_string($d) && ctype_digit($d) && (int)$d <= 6))));
+        $court = ownedCourt($conn, (int)$m['court']);
+        [$tid, $mError] = $court ? league_create($conn, $court, $me, $m) : [0, __('Choose one of your courts.')];
+        if ($tid) {
+            flash('success', __('Monthly tournament open. The court is held for every match night; the schedule is made when registration closes.'));
+            redirect('../tournament.php?id=' . $tid);
+        }
+    }
+    if (input($_POST, 'action') !== 'monthly') foreach (['court' => 'court_id', 'name' => 'name', 'date' => 'play_date', 'start' => 'start_time', 'end' => 'end_time',
               'size' => 'team_size', 'teams' => 'max_teams', 'fee' => 'fee', 'reg_date' => 'register_date', 'reg_time' => 'register_time'] as $k => $field) {
         $f[$k] = input($_POST, $field);
     }
-    $court = ownedCourt($conn, (int)$f['court']);
+    $court = input($_POST, 'action') === 'monthly' ? null : ownedCourt($conn, (int)$f['court']);
     $regBy = valid_date($f['reg_date']) && valid_time($f['reg_time']) ? new DateTimeImmutable($f['reg_date'] . ' ' . $f['reg_time']) : null;
-    if (!$court) {
+    if (input($_POST, 'action') === 'monthly') {
+        // handled above
+    } elseif (!$court) {
         $error = __('Choose one of your courts.');
     } elseif ($f['name'] === '' || mb_strlen($f['name']) > 100) {
         $error = __('Give the tournament a name (up to 100 characters).');
@@ -79,7 +96,7 @@ if (isPost()) {
 }
 
 $list = $conn->prepare(
-    "SELECT t.tournament_id, t.name, t.play_date, t.start_time, t.end_time, t.max_teams, t.fee_halalas, t.status, c.name AS court_name,
+    "SELECT t.*, t.tournament_id, t.name, t.play_date, t.start_time, t.end_time, t.max_teams, t.fee_halalas, t.status, c.name AS court_name,
             (SELECT COUNT(*) FROM tournament_teams x WHERE x.tournament_id = t.tournament_id AND x.status = 'paid') AS paid
      FROM tournaments t JOIN courts c ON c.court_id = t.court_id
      WHERE (? = 1 OR t.owner_id = ?) ORDER BY t.play_date DESC, t.start_time"
@@ -90,7 +107,7 @@ $list->execute();
 $rows = '';
 foreach ($list->get_result()->fetch_all(MYSQLI_ASSOC) as $t) {
     $rows .= view('owner/tournament_row.html', [
-        'id' => (int)$t['tournament_id'], 'name' => $t['name'], 'court' => $t['court_name'], 'date' => $t['play_date'],
+        'id' => (int)$t['tournament_id'], 'name' => $t['name'] . (($t['kind'] ?? 'day') === 'monthly' ? ' · ' . __('Monthly') : ''), 'court' => $t['court_name'], 'date' => $t['play_date'],
         'time' => time_range($t['start_time'], $t['end_time']), 'teams' => $t['paid'] . ' / ' . $t['max_teams'],
         'fee' => halalas_label((int)$t['fee_halalas']), 'status_class' => $t['status'] === 'open' ? 'confirmed' : 'cancelled',
         'status' => $t['status'] === 'open' ? __('Open') : __('Cancelled'),
@@ -105,11 +122,31 @@ $cs = $conn->prepare("SELECT court_id, name FROM courts WHERE (? = 1 OR owner_id
 $cs->bind_param("ii", $adm, $me);
 $cs->execute();
 $courts = '';
-foreach ($cs->get_result()->fetch_all(MYSQLI_ASSOC) as $c) {
+$cs_rows = $cs->get_result()->fetch_all(MYSQLI_ASSOC);
+foreach ($cs_rows as $c) {
     $courts .= '<option value="' . (int)$c['court_id'] . '"' . ((string)$c['court_id'] === $f['court'] ? ' selected' : '') . '>' . e($c['name']) . '</option>';
 }
 
+$monthly = '';
+if (leagues_ready($conn)) {
+    $mc = ''; $days = ''; $mins = ''; $months = '';
+    foreach ($cs_rows as $c) $mc .= '<option value="' . (int)$c['court_id'] . '"' . ((string)$c['court_id'] === $m['court'] ? ' selected' : '') . '>' . e($c['name']) . '</option>';
+    foreach (weekday_names() as $i => $dn) $days .= '<label class="day-pick"><input type="checkbox" name="days[]" value="' . $i . '"' . (in_array($i, $m['days'], true) ? ' checked' : '') . '> ' . e(__($dn)) . '</label>';
+    foreach (LEAGUE_MATCH_MINUTES as $mm) $mins .= '<option value="' . $mm . '"' . ((string)$mm === (string)$m['minutes'] ? ' selected' : '') . '>' . e(__(':count minutes', ['count' => $mm])) . '</option>';
+    for ($i = 0; $i <= 2; $i++) {
+        $ym = (new DateTimeImmutable('first day of this month'))->modify("+{$i} month")->format('Y-m');
+        $months .= '<option value="' . $ym . '"' . ($ym === $m['month'] || ($m['month'] === '' && $i === 1) ? ' selected' : '') . '>' . e(month_label($ym)) . '</option>';
+    }
+    $monthly = view('owner/monthly_form.html', [
+        'alerts' => raw($mError ? alert_error($mError)->html : ''), 'csrf' => csrf_field(), 'courts' => raw($mc), 'days' => raw($days),
+        'minutes' => raw($mins), 'months' => raw($months), 'name' => $m['name'], 'start' => $m['start'], 'end' => $m['end'], 'teams' => $m['teams'],
+        'size' => $m['size'], 'fee' => $m['fee'], 'reg_date' => $m['reg_date'], 'reg_time' => $m['reg_time'], 'max_teams' => LEAGUE_MAX_TEAMS,
+        'max_date' => (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'),
+    ])->html;
+}
+
 render_page('Tournaments', view('owner/tournaments.html', [
+    'monthly' => raw($monthly),
     'alerts' => raw(take_flash()->html . ($error ? alert_error($error)->html : '')),
     'rows' => raw($rows), 'courts' => raw($courts), 'csrf' => csrf_field(),
     'f_name' => $f['name'], 'f_date' => $f['date'], 'f_start' => $f['start'], 'f_end' => $f['end'], 'f_size' => $f['size'],

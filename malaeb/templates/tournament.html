@@ -1,7 +1,7 @@
 <section class="section container">
   <div class="card form-card group-card">
     <a class="back-link" href="tournaments.php">{{t:Tournaments}}</a>
-    <span class="sport-tag">{{sport}} · {{t:Tournament}}</span>
+    <span class="sport-tag">{{sport}} · {{kind}}</span>
     <h1><bdi>{{name}}</bdi></h1>
     <p class="muted"><bdi>{{court}}</bdi> · <bdi>{{location}}</bdi></p>
     {{alerts}}
@@ -21,4 +21,5 @@
     <p class="form-hint">{{t:The team's captain pays the whole entry fee in Wagti. A team is in once its fee is paid.}}</p>
     {{policy}}
   </div>
+  {{league}}
 </section>

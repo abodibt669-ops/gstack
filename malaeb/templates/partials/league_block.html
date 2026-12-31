@@ -1,0 +1,16 @@
+<div class="card form-card group-card section-gap league-card">
+  <p class="team-facts">{{facts}}</p>
+  <p class="muted">{{schedule}}</p>
+  <div {{has}}>
+    <h2 class="section-title section-title-sm">{{t:Table}}</h2>
+    <div class="table-wrap league-table">
+      <table>
+        <thead><tr><th>#</th><th>{{t:Team}}</th><th title="{{t:Played}}">{{t:P}}</th><th title="{{t:Won}}">{{t:W}}</th><th title="{{t:Draw}}">{{t:D}}</th><th title="{{t:Lost}}">{{t:L}}</th><th title="{{t:Difference}}">+/-</th><th>{{t:Pts}}</th></tr></thead>
+        <tbody>{{table}}</tbody>
+      </table>
+    </div>
+    <h2 class="section-title section-title-sm section-gap" id="matches">{{t:Matches}}</h2>
+    <ul class="people-list">{{matches}}</ul>
+  </div>
+  <p class="form-hint form-hint-start">{{rule}}</p>
+</div>

@@ -36,6 +36,12 @@ require_once __DIR__ . '/../includes/series.php';
 require_once __DIR__ . '/../includes/tournaments.php';
 require_once __DIR__ . '/../includes/extras.php';
 require_once __DIR__ . '/../includes/refunds.php';
+require_once __DIR__ . '/../includes/sms.php';
+require_once __DIR__ . '/../includes/requests.php';
+require_once __DIR__ . '/../includes/matches.php';
+require_once __DIR__ . '/../includes/social.php';
+require_once __DIR__ . '/../includes/teams.php';
+require_once __DIR__ . '/../includes/leagues.php';
 
 if (!groups_ready($conn)) {
     fwrite(STDERR, "Group booking and the waiting list are off: run migrations/005_group_booking_and_waitlist.sql first.\n");
@@ -45,4 +51,7 @@ group_settle($conn);
 $told = waitlist_sweep($conn);
 $points = points_award_matches($conn);
 $refunded = refunds_settle($conn);
-fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent; {$points} match point award(s); " . number_format($refunded / 100, 2) . " SAR of late-cancel refunds made.\n");
+$scheduled = league_schedule_due($conn);
+$expired = results_expire($conn);
+fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent; {$points} match point award(s); " . number_format($refunded / 100, 2) . " SAR of late-cancel refunds made; "
+             . "{$scheduled} monthly tournament schedule(s) made; {$expired} unagreed result(s) closed.\n");

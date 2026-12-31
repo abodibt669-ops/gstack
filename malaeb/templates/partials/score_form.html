@@ -1,0 +1,8 @@
+<form class="score-form" method="POST" action="{{action}}">
+  {{csrf}}
+  {{hidden}}
+  <span><label for="h{{uid}}"><bdi>{{home}}</bdi></label><input type="number" id="h{{uid}}" name="home" min="0" max="{{max}}" value="{{h}}" required inputmode="numeric"></span>
+  <span class="score-dash" aria-hidden="true">–</span>
+  <span><label for="a{{uid}}"><bdi>{{away}}</bdi></label><input type="number" id="a{{uid}}" name="away" min="0" max="{{max}}" value="{{a}}" required inputmode="numeric"></span>
+  <button class="btn btn-primary btn-sm" type="submit">{{label}}</button>
+</form>
