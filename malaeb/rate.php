@@ -16,6 +16,13 @@ if (!$b) {
     flash('error', __('This match can no longer be rated.'));
     redirect('my_bookings.php');
 }
+// With migration 018: players can say a teammate did not come; a player that
+// two others (or the only other) say did not come cannot rate the game.
+$noShows = titles_ready($conn);
+if ($noShows && no_show_counted($conn, $bid, $me)) {
+    flash('error', __('Players of this game said you did not come, so you cannot rate it.'));
+    redirect('my_bookings.php');
+}
 $sport  = $b['sport_type'];
 $skills = skills_ready($conn) && isset(PLAYER_SKILLS[$sport]) ? PLAYER_SKILLS[$sport] : [];
 
@@ -25,6 +32,24 @@ if (isPost()) {
                             ON DUPLICATE KEY UPDATE stars = VALUES(stars)");
     $n = 0; $partial = 0;
     foreach ($b['players'] as $pid) {
+        if ($noShows) {
+            if (!empty($_POST['noshow_' . $pid])) {
+                $ns = $conn->prepare("INSERT IGNORE INTO match_no_shows (booking_id, reporter_id, player_id) VALUES (?, ?, ?)");
+                $ns->bind_param("iii", $bid, $me, $pid);
+                $ns->execute();
+                foreach (["DELETE FROM player_skill_ratings WHERE booking_id = ? AND rater_id = ? AND rated_id = ?",
+                          "DELETE FROM player_ratings WHERE booking_id = ? AND rater_id = ? AND rated_id = ?"] as $q) {
+                    $d = $conn->prepare($q);
+                    $d->bind_param("iii", $bid, $me, $pid);
+                    $d->execute();
+                }
+                audit('player.no_show_said', ['booking' => $bid, 'player' => $pid]);
+                continue;                                      // no ratings for someone who was not there
+            }
+            $un = $conn->prepare("DELETE FROM match_no_shows WHERE booking_id = ? AND reporter_id = ? AND player_id = ?");
+            $un->bind_param("iii", $bid, $me, $pid);
+            $un->execute();
+        }
         if ($skills) {
             // All six, or none: half a rating would skew the numbers.
             $scores = [];
@@ -65,6 +90,13 @@ if ($skills) {
     $g->bind_param("ii", $bid, $me);
     $g->execute();
     foreach ($g->get_result()->fetch_all(MYSQLI_ASSOC) as $r) $given[(int)$r['rated_id']][$r['skill']] = (int)$r['score'];
+    $saidAbsent = [];
+    if ($noShows) {
+        $a = $conn->prepare("SELECT player_id FROM match_no_shows WHERE booking_id = ? AND reporter_id = ?");
+        $a->bind_param("ii", $bid, $me);
+        $a->execute();
+        $saidAbsent = array_map('intval', array_column($a->get_result()->fetch_all(MYSQLI_ASSOC), 'player_id'));
+    }
     foreach ($b['players'] as $i => $pid) {
         $card = player_card($conn, $pid);
         $name = $card['first_name'] ?? '';
@@ -80,6 +112,8 @@ if ($skills) {
                     . '<span class="skill-scale" role="radiogroup" aria-labelledby="n' . $pid . '_' . $k . '">' . $opts . '</span></div>';
         }
         $rows .= view('partials/rate_player.html', [
+            'noshow'=> raw($noShows ? '<label class="rate-noshow"><input type="checkbox" name="noshow_' . $pid . '" value="1"' . (in_array($pid, $saidAbsent, true) ? ' checked' : '') . '> '
+                                      . e(__('Did not come: no ratings for this player')) . '</label>' : ''),
             'name'  => $name,
             'href'  => 'player.php?id=' . $pid,
             'lines' => raw($lines),

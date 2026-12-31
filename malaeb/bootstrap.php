@@ -74,3 +74,4 @@ require_once __DIR__ . '/includes/matches.php';    // open matches by level, the
 require_once __DIR__ . '/includes/social.php';     // friends, block, report, players near you
 require_once __DIR__ . '/includes/teams.php';      // teams, challenges, the team ranking
 require_once __DIR__ . '/includes/leagues.php';    // monthly district tournaments, results both sides confirm
+require_once __DIR__ . '/includes/titles.php';     // titles on the player card

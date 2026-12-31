@@ -123,7 +123,16 @@ $photo = $card['photo'] && card_visible($card, 'photo', $own)
       . '" alt="' . e(__('Photo of :name', ['name' => $card['first_name']])) . '" width="' . PHOTO_SIZE . '" height="' . PHOTO_SIZE . '">'
     : '<span class="pc-photo pc-initial" aria-hidden="true">' . e(mb_substr($card['first_name'], 0, 1)) . '</span>';
 
+// Titles, only from Wagti's records (includes/titles.php).
+$titles = '';
+foreach (player_titles($conn, $id) as $tt) {
+    $titles .= '<li class="pc-title" data-title="' . e($tt['key']) . '"><strong>' . e($tt['label']) . '</strong><span>' . e($tt['detail']) . '</span></li>';
+}
+if ($titles !== '') $titles = '<ul class="pc-titles" aria-label="' . e(__('Titles')) . '">' . $titles . '</ul>';
+elseif ($own && titles_ready($conn)) $titles = '<p class="pc-titles-none">' . e(__('No title yet. Titles come only from your games on Wagti: teammates\' ratings, games played and not missed, and monthly tournaments.')) . '</p>';
+
 $view = view('partials/player_card.html', [
+    'titles'   => raw($titles),
     'overall'  => raw($sk['overall'] !== null
         ? '<span class="pc-ovr-num">' . (int)$sk['overall'] . '</span>'
         : '<span class="pc-ovr-new">' . e(__('New')) . '</span>'),
