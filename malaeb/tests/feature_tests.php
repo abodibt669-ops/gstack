@@ -137,6 +137,50 @@ check('a day with no bookings at all is empty the whole window', [[960, 1260]], 
 check('booked in 2 of 8 weeks (25%) is not "usually empty"; the half hour after it is', [[630, 660]], numbers_empty_ranges([3 => [600 => 2]], 8, 10, 11, 25)[3]);
 check('hours read as 12 or 7.5', ['12', '7.5'], [numbers_h(12.0), numbers_h(7.5)]);
 
+// ---------------------------------------------------------------
+echo "\nThe player card: overall number, age, photo (includes/players.php, includes/photos.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/photos.php';
+check('a new player has no number until 3 people have rated them', [null, null], [card_overall(4.8, 2, 30), card_overall(null, 0, 0)]);
+check('the number comes from ratings and matches: 5 stars and 45 matches is 99, 4 stars and 10 matches 74', [99, 74, 99],
+    [card_overall(5.0, 3, 45), card_overall(4.0, 5, 10), card_overall(5.0, 9, 400)]);
+check('age in whole years, the day before and on the birthday', [19, 20],
+    [card_age('2007-01-10', new DateTimeImmutable('2027-01-09')), card_age('2007-01-10', new DateTimeImmutable('2027-01-10'))]);
+check('a birth date must be real and give an age from 8 to 90', ['2001-05-02', null, null, null],
+    [card_birth_date('2001-05-02', $at('2027-01-01'))[0], card_birth_date('2001-02-30', $at('2027-01-01'))[0],
+     card_birth_date('2022-01-01', $at('2027-01-01'))[0], card_birth_date('1900-01-01', $at('2027-01-01'))[0]]);
+check('no birth date is fine (it is optional)', [null, ''], card_birth_date('', $at('2027-01-01')));
+check('the line about me: one line, no hidden direction marks, at most 120 characters', ['Weekend games, goal too', 120, null],
+    [card_bio("  Weekend games,\n goal\u{202E} too  "), mb_strlen(card_bio(str_repeat('a', 300))), card_bio("  \n ")]);
+check('others see the photo and age only if the player chose to; the player always does', [false, true, true],
+    [card_visible(['show_photo' => 0], 'photo', false), card_visible(['show_photo' => 0], 'photo', true), card_visible(['show_age' => 1], 'age', false)]);
+
+$tmp = sys_get_temp_dir() . '/wagti_photo_test_' . getmypid();
+$img = imagecreatetruecolor(900, 600); imagefill($img, 0, 0, imagecolorallocate($img, 200, 30, 30));
+ob_start(); imagejpeg($img, null, 90); $jpeg = ob_get_clean();
+// A photo carrying EXIF with a GPS position and a comment, as a phone's would.
+$exif = "Exif\0\0II*\0\x08\0\0\0\0\0GPSLatitude 24.7136 GPSLongitude 46.6753";
+$com  = 'Taken at 24.7136,46.6753';
+$withGps = "\xFF\xD8" . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . "\xFF\xFE" . pack('n', strlen($com) + 2) . $com . substr($jpeg, 2);
+file_put_contents($tmp, $withGps);
+$r = photo_process($tmp);
+$size = $r['ok'] ? getimagesizefromstring($r['jpeg']) : [0, 0];
+check('a phone photo is accepted, cropped square to 480 and re-encoded as JPEG', [true, 480, 480, 'image/jpeg'],
+    [$r['ok'], $size[0], $size[1], $size['mime'] ?? '']);
+check('... and none of its location or other metadata survives', [false, false, false, false],
+    [str_contains($r['jpeg'] ?? '', 'Exif'), str_contains($r['jpeg'] ?? '', 'GPS'), str_contains($r['jpeg'] ?? '', '24.7136'), str_contains($r['jpeg'] ?? '', 'Taken at')]);
+file_put_contents($tmp, "<?php echo 'hello'; ?> not a picture");
+check('a file that is not a picture is refused, whatever its name', false, photo_process($tmp)['ok']);
+$small = imagecreatetruecolor(40, 40); ob_start(); imagepng($small); file_put_contents($tmp, ob_get_clean());
+check('a tiny picture is refused', false, photo_process($tmp)['ok']);
+file_put_contents($tmp, $withGps . str_repeat("\0", PHOTO_MAX_BYTES));
+check('a file over the size limit is refused before it is opened', false, photo_process($tmp)['ok']);
+$png = imagecreatetruecolor(300, 200); ob_start(); imagepng($png); file_put_contents($tmp, ob_get_clean());
+check('a PNG is accepted and kept as a JPEG', [true, 'image/jpeg'], [photo_process($tmp)['ok'], getimagesizefromstring(photo_process($tmp)['jpeg'])['mime']]);
+@unlink($tmp);
+check('stored photo names can only be our own random ones', [null, null, true],
+    [photo_path('../../config/db.php'), photo_path('abc.jpg'), photo_path(str_repeat('a', 32) . '.jpg') !== null]);
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

@@ -604,3 +604,40 @@ body:has(.opening) .site-header{position:fixed;inset-inline:0;top:0;width:100%}
 .player-sport-fields{display:flex;gap:10px}
 .player-sport-fields span{flex:1;min-width:0}
 .player-sport-fields select{margin-bottom:0}
+/* ---------- the player card (player.php): an original Wagti card ---------- */
+.pc{--c:var(--volt);position:relative;width:min(340px,100%);margin:0 auto;padding:18px 18px 20px;color:var(--chalk);text-align:center;
+  clip-path:polygon(0 0,calc(100% - 30px) 0,100% 30px,100% 100%,30px 100%,0 calc(100% - 30px));
+  background:
+    radial-gradient(circle at 50% 30%,transparent 86px,rgba(216,251,79,.16) 87px 89px,transparent 90px),
+    linear-gradient(transparent calc(30% - 1px),rgba(216,251,79,.12) calc(30% - 1px) calc(30% + 1px),transparent calc(30% + 1px)),
+    linear-gradient(165deg,#1f5540 0%,var(--pitch) 52%,#06150f 100%);
+  box-shadow:inset 0 0 0 2px rgba(216,251,79,.28)}
+.pc[data-sport=Football]{--c:var(--football)}.pc[data-sport=Padel]{--c:var(--padel)}.pc[data-sport=Basketball]{--c:var(--basket)}.pc[data-sport=Volleyball]{--c:var(--volley)}.pc[data-sport=Tennis]{--c:var(--tennis)}
+.pc::after{content:"";position:absolute;inset-inline-end:0;top:0;width:30px;height:30px;background:var(--volt);clip-path:polygon(0 0,100% 100%,0 100%)}
+.pc-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:8px}
+.pc-ovr{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:4px}
+.pc-ovr-num{font-family:'Anton',Impact,sans-serif;font-size:62px;line-height:.9;color:var(--volt)}
+.pc-ovr-new{font-family:'Anton',Impact,sans-serif;font-size:26px;line-height:1;color:var(--volt);text-transform:uppercase;border:2px solid var(--volt);border-radius:8px;padding:4px 6px}
+.pc-pos{font-family:'Anton',Impact,sans-serif;font-size:22px;line-height:1.1;letter-spacing:.02em}
+.pc-sport{font-size:11px;font-weight:800;text-transform:uppercase;color:var(--c);letter-spacing:.04em}
+.pc-photo{grid-column:2;width:150px;height:150px;border-radius:22px;object-fit:cover;border:3px solid var(--c);background:rgba(241,243,236,.06);display:block}
+.pc-initial{display:grid;place-items:center;font-family:'Anton',Impact,sans-serif;font-size:76px;color:var(--volt)}
+.pc-name{font-family:'Anton',Impact,sans-serif;font-size:32px;line-height:1.05;text-transform:uppercase;color:var(--chalk);margin:14px 0 2px;overflow-wrap:anywhere}
+.pc-meta{font-size:13px;color:rgba(241,243,236,.72)}
+.pc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;margin:14px 0 12px;padding-top:12px;border-top:1px solid rgba(216,251,79,.3)}
+.pc-stat{display:flex;flex-direction:column-reverse;align-items:center;gap:2px;border-radius:8px;padding:2px}
+.pc-stat dd{font-family:'Anton',Impact,sans-serif;font-size:24px;line-height:1;color:var(--chalk)}
+.pc-stat dt{font-size:11px;font-weight:700;color:rgba(241,243,236,.7)}
+.pc-sports{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.pc-sports li{font-size:12px;background:rgba(241,243,236,.08);border-radius:999px;padding:5px 10px;border-inline-start:3px solid var(--c,var(--volt))}
+.pc-sports [data-sport=Football]{--c:var(--football)}.pc-sports [data-sport=Padel]{--c:var(--padel)}.pc-sports [data-sport=Basketball]{--c:var(--basket)}.pc-sports [data-sport=Volleyball]{--c:var(--volley)}.pc-sports [data-sport=Tennis]{--c:var(--tennis)}
+.pc-sports .pc-none{border:0;color:rgba(241,243,236,.7)}
+.pc-bio{margin-top:12px;font-size:14px;font-style:italic;color:rgba(241,243,236,.86);line-height:1.45}
+.pc-private{outline:2px dashed rgba(216,251,79,.65);outline-offset:3px}
+html[lang="ar"] .pc-name,html[lang="ar"] .pc-ovr-new,html[lang="ar"] .pc-pos{font-family:'Cairo','Anton',Impact,sans-serif;font-weight:800}
+html[lang="ar"] .pc-ovr-new,html[lang="ar"] .pc-pos{font-size:20px}
+.pc-about{border:1.5px solid var(--line);border-radius:12px;padding:6px 14px 14px;margin-top:16px}
+.pc-about summary{font-weight:800;cursor:pointer;min-height:44px;display:flex;align-items:center;padding:4px 0}
+.pc-about[open] summary{margin-bottom:4px}
+.pc-about-row{display:flex;flex-wrap:wrap;gap:4px 16px}
+.check-line[hidden]{display:none}

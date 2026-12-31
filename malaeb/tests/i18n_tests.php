@@ -93,6 +93,8 @@ foreach (array_keys(DISTRICTS) as $s) $keys[$s] = 'DISTRICTS';
 foreach (['Beginner', 'Intermediate', 'Advanced', 'Goalkeeper', 'Defender', 'Midfielder', 'Striker', 'Left side', 'Right side', 'Either side',
           'Guard', 'Forward', 'Center', 'Setter', 'Hitter', 'Blocker', 'Libero', 'Singles', 'Doubles'] as $s) $keys[$s] = 'PLAYER_POSITIONS / PLAYER_LEVELS';
 foreach (['Padel racket', 'Tennis racket', 'Balls', 'Water', 'Towel', 'Team bibs'] as $s) $keys[$s] = 'EXTRA_KINDS';
+foreach (['GK', 'DEF', 'MID', 'ST', 'LEFT', 'RIGHT', 'BOTH', 'GRD', 'FWD', 'CTR', 'SET', 'HIT', 'BLK', 'LIB', 'SGL', 'DBL'] as $s) $keys[$s] = 'PLAYER_POSITION_SHORT';
+foreach (['Right', 'Left', 'Both'] as $s) $keys[$s] = 'PLAYER_SIDES';
 
 $missing = array_keys(array_diff_key($keys, $ar));
 check('every English sentence used anywhere has an Arabic translation', [], $missing);

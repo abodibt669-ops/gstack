@@ -12,8 +12,15 @@
 //
 //  What other players can see on a card, and nothing else: first name,
 //  district, sports with position and level, open to invites or not, the
-//  average rating (once enough people rated) and how many rated, matches
-//  played, points. Never: surname, phone, email, or who gave which rating.
+//  overall number and average rating (once enough people rated) and how many
+//  rated, matches played, points; and only if the player chose to show each:
+//  their photo, age, preferred foot or hand, and a line about themselves.
+//  Never: surname, birth date, phone, email, or who gave which rating.
+//
+//  The card's numbers come from Wagti, never from what the player types: the
+//  overall number from other players' ratings and matches played
+//  (card_overall()); until RATING_MIN_SHOWN people have rated, the card says
+//  "New player" instead of a number.
 //
 //  Off until migrations/008_player_cards.sql has run.
 // ============================================================
@@ -31,6 +38,16 @@ const PLAYER_POSITIONS = [
     'Volleyball' => ['setter' => 'Setter', 'hitter' => 'Hitter', 'blocker' => 'Blocker', 'libero' => 'Libero'],
     'Tennis'     => ['singles' => 'Singles', 'doubles' => 'Doubles'],
 ];
+
+// The short position shown beside the overall number.
+const PLAYER_POSITION_SHORT = [
+    'goalkeeper' => 'GK', 'defender' => 'DEF', 'midfielder' => 'MID', 'striker' => 'ST',
+    'left' => 'LEFT', 'right' => 'RIGHT', 'either' => 'BOTH',
+    'guard' => 'GRD', 'forward' => 'FWD', 'center' => 'CTR',
+    'setter' => 'SET', 'hitter' => 'HIT', 'blocker' => 'BLK', 'libero' => 'LIB',
+    'singles' => 'SGL', 'doubles' => 'DBL',
+];
+const PLAYER_SIDES = ['right' => 'Right', 'left' => 'Left', 'both' => 'Both'];
 
 function players_ready(mysqli $conn): bool {
     return schema_ready($conn, '008_player_cards.sql', ['player_profiles', 'player_sports', 'player_ratings', 'player_points', 'group_shares.discount_halalas']);
@@ -142,7 +159,7 @@ function points_award_matches(mysqli $conn): int {
 function player_card(mysqli $conn, int $userId): ?array {
     $u = $conn->prepare(
         "SELECT u.user_id, u.full_name, p.district, COALESCE(p.open_to_invites, 1) AS open_to_invites,
-                p.user_id IS NOT NULL AS has_card
+                p.user_id IS NOT NULL AS has_card, " . card_details_cols() . "
          FROM users u LEFT JOIN player_profiles p ON p.user_id = u.user_id WHERE u.user_id = ? AND u.role = 'customer'"
     );
     $u->bind_param("i", $userId);
@@ -165,7 +182,66 @@ function player_card(mysqli $conn, int $userId): ?array {
     $m->execute();
     $card['matches'] = (int)$m->get_result()->fetch_assoc()['n'];
     $card['points'] = points_balance($conn, $userId);
+    $card['overall'] = card_overall($card['rating'] !== null ? (float)$rt['avg'] : null, $card['raters'], $card['matches']);   // the exact average, not the rounded one
+    $card['age'] = $card['birth_date'] ? card_age($card['birth_date'], new DateTimeImmutable('today')) : null;
     return $card;
+}
+
+// ---------------------------------------------------------------
+//  The fuller card (migrations/014_player_card_details.sql)
+// ---------------------------------------------------------------
+
+function card_details_ready(mysqli $conn): bool {
+    return schema_ready($conn, '014_player_card_details.sql', ['player_profiles.photo', 'player_profiles.show_bio']);
+}
+
+// The fuller card's columns for player_card()'s SELECT, or NULLs before 014.
+function card_details_cols(): string {
+    global $conn;
+    return ($conn instanceof mysqli && card_details_ready($conn))
+        ? 'p.photo, p.birth_date, p.preferred_side, p.bio, COALESCE(p.show_photo, 0) AS show_photo, COALESCE(p.show_age, 0) AS show_age,
+           COALESCE(p.show_side, 1) AS show_side, COALESCE(p.show_bio, 1) AS show_bio'
+        : 'NULL AS photo, NULL AS birth_date, NULL AS preferred_side, NULL AS bio, 0 AS show_photo, 0 AS show_age, 0 AS show_side, 0 AS show_bio';
+}
+
+// The big number: 1-99 from other players' ratings (most of it) and matches
+// played (up to 9 more), or null for a new player (fewer than
+// RATING_MIN_SHOWN ratings). 5 stars and 45 matches is 99.
+function card_overall(?float $avg, int $raters, int $matches): ?int {
+    if ($avg === null || $raters < RATING_MIN_SHOWN) return null;
+    return max(1, min(99, (int)round($avg / 5 * 90 + min($matches, 45) / 5)));
+}
+
+// Whole years old on $today, from a Y-m-d birth date.
+function card_age(string $birth, DateTimeImmutable $today): ?int {
+    $b = DateTimeImmutable::createFromFormat('!Y-m-d', $birth);
+    return $b ? (int)$b->diff($today)->y : null;
+}
+
+// A birth date the card accepts: a real date giving an age in range. Returns
+// [Y-m-d or null, error or ''].
+function card_birth_date(string $raw, DateTimeImmutable $today): array {
+    if ($raw === '') return [null, ''];
+    $b = DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
+    if (!$b || $b->format('Y-m-d') !== $raw) return [null, __('Please choose a valid date.')];
+    $age = card_age($raw, $today);
+    if ($age < CARD_AGE_MIN || $age > CARD_AGE_MAX) {
+        return [null, __('Your age on the card must be between :min and :max.', ['min' => CARD_AGE_MIN, 'max' => CARD_AGE_MAX])];
+    }
+    return [$raw, ''];
+}
+
+// The line about yourself: one line, no control characters, at most CARD_BIO_MAX.
+function card_bio(string $raw): ?string {
+    $t = trim(preg_replace('/[\x00-\x1F\x7F\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u', ' ', $raw) ?? '');
+    $t = preg_replace('/\s+/u', ' ', $t);
+    return $t === '' ? null : mb_substr($t, 0, CARD_BIO_MAX);
+}
+
+// Who sees what: the player sees everything on their own card; anyone else
+// only what the player chose to show.
+function card_visible(array $card, string $what, bool $own): bool {
+    return $own || (int)($card['show_' . $what] ?? 0) === 1;
 }
 
 // Bookings this player can rate others in now: confirmed, over, within

@@ -1,7 +1,7 @@
 <div class="card form-card section-gap">
   <h2>{{t:Edit my card}}</h2>
   <p class="form-hint">{{points_note}}</p>
-  <form method="POST" action="player.php">
+  <form method="POST" action="player.php" enctype="multipart/form-data">
     {{csrf}}
     <label for="district">{{t:My district}}</label>
     <select id="district" name="district">{{districts}}</select>
@@ -12,6 +12,7 @@
     </fieldset>
     <p class="form-hint form-hint-start">{{t:Pick the sports you play. Only those show on your card.}}</p>
     <div class="player-sport-rows">{{rows}}</div>
+    {{about}}
     <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Save my card}}</button></div>
   </form>
 </div>

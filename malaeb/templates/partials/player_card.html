@@ -1,12 +1,11 @@
-<div class="player-card">
-  <div class="player-head">
-    <span class="player-avatar" aria-hidden="true">{{initial}}</span>
-    <div><h2><bdi>{{name}}</bdi></h2><p class="muted">{{district}} · {{open}}</p></div>
+<article class="pc" data-sport="{{sport_key}}" aria-label="{{overall_note}}">
+  <div class="pc-top">
+    <div class="pc-ovr" title="{{overall_note}}">{{overall}}<span class="pc-pos">{{position}}</span><span class="pc-sport">{{sport}}</span></div>
+    {{photo}}
   </div>
-  <ul class="player-sports">{{sports}}</ul>
-  <dl class="player-stats">
-    <div><dt>{{t:Rating}}</dt><dd>{{rating}}</dd></div>
-    <div><dt>{{t:Matches}}</dt><dd>{{matches}}</dd></div>
-    <div><dt>{{t:Points}}</dt><dd>{{points}}</dd></div>
-  </dl>
-</div>
+  <h2 class="pc-name"><bdi>{{name}}</bdi></h2>
+  <p class="pc-meta">{{district}} · {{open}}</p>
+  <dl class="pc-stats">{{stats}}</dl>
+  <ul class="pc-sports">{{sports}}</ul>
+  {{bio}}
+</article>
