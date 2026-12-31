@@ -190,11 +190,12 @@ function startScene(stage, opt) {
     fade = instant || !old ? 1 : 0; if (fade === 1 && old) { drop(old); old = null; } dirty = true; wakeUp();
   }
   let was = kind();
-  new ResizeObserver(() => {
+  const watch = new ResizeObserver(() => {
     size();
     if (!viewing && sport && kind() !== was) { const before = reels[`${sport}/${was}`]; was = kind(); fetchReel(reel(sport, was)); if (before && before !== old) drop(before); }
     wakeUp();
-  }).observe(stage);
+  });
+  watch.observe(stage);
   size();
 
   return {
@@ -215,6 +216,6 @@ function startScene(stage, opt) {
       if (viewing) drop(viewing.reel);                     // the ring is only kept while it is open
       viewing = null; canvas.onpointerdown = canvas.onpointermove = canvas.onpointerup = canvas.onpointercancel = null; stage.prepend(canvas); size(); wakeUp();
     },
-    stop() { awake = false; if (raf) cancelAnimationFrame(raf); raf = 0; for (const k in reels) drop(reels[k]); old = null; canvas.remove(); },
+    stop() { watch.disconnect(); awake = false; if (raf) cancelAnimationFrame(raf); raf = 0; for (const k in reels) drop(reels[k]); old = null; canvas.remove(); },
   };
 }
