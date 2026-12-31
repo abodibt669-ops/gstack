@@ -113,12 +113,13 @@ function home_for_role(string $role): string {
     return ['admin' => 'admin/dashboard.php', 'owner' => 'owner/dashboard.php'][$role] ?? 'courts.php';
 }
 
-// A page that needs an account first (a friend opening a group booking link)
-// leaves its address here, and logging in (or signing up) returns to it. Only
-// that one kind of address is accepted, so this can never send anyone to
-// another site or to a page of an attacker's choosing.
+// A page that needs an account first (a friend opening a group booking link, a
+// visitor tapping "Book" on a court) leaves its address here, and logging in
+// (or signing up) returns to it. Only these few kinds of address are accepted,
+// so this can never send anyone to another site or to a page of an attacker's
+// choosing.
 function return_to_ok(string $path): bool {
-    return (bool)preg_match('#^(group\.php\?t=[0-9a-f]{32}|tournament\.php\?id=[1-9][0-9]{0,9})$#', $path);
+    return (bool)preg_match('#^(group\.php\?t=[0-9a-f]{32}|(tournament|team|player)\.php\?id=[1-9][0-9]{0,9}|booking\.php\?court_id=[1-9][0-9]{0,9}|(my_bookings|player|open_matches|ranking|friends|teams)\.php)$#', $path);
 }
 
 function remember_return_to(string $path): void {
@@ -152,6 +153,11 @@ function logoutUser(): void {
 // redirect only pointed somewhere real from one directory.
 function requireLogin(string $base = ''): void {
     if (!isLoggedIn()) {
+        // Back to this page after logging in, if it is one return_to_ok() allows.
+        if ($base === '' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+            $q = (string)($_SERVER['QUERY_STRING'] ?? '');
+            remember_return_to(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) . ($q !== '' ? "?$q" : ''));
+        }
         redirect($base . 'login.php');
     }
 }

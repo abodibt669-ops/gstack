@@ -88,6 +88,11 @@ check('registration is open until it closes, then not', [true, false, false],
 check('a tournament has at most 16 teams by default', 16, TOURNAMENT_MAX_TEAMS);
 check('after logging in, a player can be brought back to a tournament page too', [true, false],
     [return_to_ok('tournament.php?id=12'), return_to_ok('tournament.php?id=12&x=//evil')]);
+check('a visitor sent to log in from a court, a team or a player card comes back to it, and nowhere else',
+    [true, true, true, true, false, false, false, false],
+    [return_to_ok('booking.php?court_id=3'), return_to_ok('team.php?id=4'), return_to_ok('player.php?id=7'), return_to_ok('my_bookings.php'),
+     return_to_ok('booking.php?court_id=3&next=https://evil.example'), return_to_ok('//evil.example/booking.php?court_id=3'),
+     return_to_ok('admin/dashboard.php'), return_to_ok('pay.php?booking_id=1')]);
 
 // ---------------------------------------------------------------
 echo "\nThe refund policy (includes/refunds.php)\n";
