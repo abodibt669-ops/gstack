@@ -304,6 +304,20 @@ function group_share_paid(mysqli $conn, int $shareId, string $paymentId): string
         $up = $conn->prepare("UPDATE group_shares SET status = 'paid', payment_id = ?, paid_at = NOW() WHERE share_id = ? AND status = 'pending'");
         $up->bind_param("si", $paymentId, $shareId);
         $up->execute();
+        // Points that paid part of this share are spent now, not before: an
+        // unfinished payment never costs anyone their points.
+        if (function_exists('players_ready') && players_ready($conn)) {
+            $pq = $conn->prepare("SELECT points_used FROM group_shares WHERE share_id = ?");
+            $pq->bind_param("i", $shareId);
+            $pq->execute();
+            $used = (int)$pq->get_result()->fetch_assoc()['points_used'];
+            if ($used > 0) {
+                $neg = -$used;
+                $sp = $conn->prepare("INSERT IGNORE INTO player_points (user_id, points, reason, share_id) VALUES (?, ?, 'discount', ?)");
+                $sp->bind_param("iii", $share['user_id'], $neg, $shareId);
+                $sp->execute();
+            }
+        }
         $paid = $n['paid'] + (int)$share['covers'];
 
         if ($isFirst && group_slot_clash($conn, $g)) {

@@ -81,6 +81,8 @@ if ($groups) {
     group_settle($conn);
     waitlist_sweep($conn);
 }
+$cards = players_ready($conn);
+if ($cards) points_award_matches($conn);
 
 // Their own bookings, plus group bookings they paid a share of.
 $stmt = $conn->prepare($groups
@@ -152,7 +154,9 @@ if ($bookings->num_rows === 0) {
             $label = $b['hold_until'] === null ? __('Pending') : __('Friends paying');
         }
 
-        if ($isGroup && !$mine) {
+        if ($isGroup && !$mine && $isPast && $status === 'confirmed' && $cards && rateable_booking($conn, (int)$b['booking_id'], $me)) {
+            $actions = '<div class="row-actions">' . $open . '<a class="btn btn-primary btn-sm" href="rate.php?booking=' . (int)$b['booking_id'] . '">' . e(__('Rate players')) . '</a></div>';
+        } elseif ($isGroup && !$mine) {
             $actions = '<div class="row-actions">' . $open . '</div>';
         } elseif ($isGroup && !$isPast && in_array($status, ['pending', 'confirmed'], true)) {
             $actions = '<div class="row-actions">' . $open
@@ -166,7 +170,9 @@ if ($bookings->num_rows === 0) {
         } elseif ($status === 'pending' && !$isPast && $b['series_id']) {
             $actions = '<a class="btn btn-primary btn-sm" href="series_pay.php?series=' . (int)$b['series_id'] . '">' . e(__('Pay now')) . '</a>';
         } elseif ($status === 'confirmed') {
-            $actions = '<span class="muted">' . e(__('Past')) . '</span>' . $open;
+            $rate = $cards && rateable_booking($conn, (int)$b['booking_id'], $me)
+                ? '<a class="btn btn-primary btn-sm" href="rate.php?booking=' . (int)$b['booking_id'] . '">' . e(__('Rate players')) . '</a>' : '';
+            $actions = '<div class="row-actions"><span class="muted">' . e(__('Past')) . '</span>' . $open . $rate . '</div>';
         } elseif ($status === 'pending' && !$isPast) {
             $actions = '<a class="btn btn-primary btn-sm" href="pay.php?booking_id='
                 . (int)$b['booking_id'] . '">' . e(__('Pay now')) . '</a>';
@@ -214,7 +220,10 @@ foreach (waitlist_for_user($conn, $me) as $w) {
 }
 $waitlist = $waits !== '' ? view('my_bookings_waitlist.html', ['rows' => raw($waits)]) : '';
 
+$pts = $cards ? points_balance($conn, $me) : 0;
 $content = view('my_bookings.html', [
+    'points'   => raw($cards ? '<p class="points-line"><a href="player.php">' . e(__('Your points: :points', ['points' => $pts])) . '</a> · '
+                      . e(__('worth :sar SAR off your own share of a group booking', ['sar' => halalas_label($pts * POINT_VALUE_HALALAS)])) . '</p>' : ''),
     'alerts'   => take_flash(),
     'body'     => $body,
     'waitlist' => $waitlist,

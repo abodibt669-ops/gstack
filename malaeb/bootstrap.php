@@ -63,4 +63,5 @@ require_once __DIR__ . '/includes/schema.php';     // has a feature's migration 
 require_once __DIR__ . '/config/features.php';     // the settings of the later features
 require_once __DIR__ . '/includes/prices.php';     // cheaper quiet hours
 require_once __DIR__ . '/includes/series.php';     // the fixed weekly booking
+require_once __DIR__ . '/includes/players.php';    // player cards, ratings, points
 require_once __DIR__ . '/includes/groups.php';     // group booking + the waiting list

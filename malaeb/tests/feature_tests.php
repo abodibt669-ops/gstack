@@ -54,6 +54,24 @@ check('never past the last date that can be booked', ['2027-01-10', '2027-01-17'
 check('a weekly booking covers 12 weeks at most by default', 12, WEEKLY_MAX_WEEKS);
 check('the choices offered: 4, 8 and 12 weeks', [4, 8, 12], series_week_choices());
 
+// ---------------------------------------------------------------
+echo "\nPlayer cards, ratings and points (includes/players.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/players.php';
+check('a court\'s district is read from its location', ['Al Nakheel', 'Diplomatic Quarter', null],
+    [district_of('Al Nakheel District, Riyadh'), district_of('Diplomatic Quarter, Riyadh'), district_of('Somewhere else')]);
+$km = district_km('Al Olaya', 'Al Nakheel');
+check('Al Olaya to Al Nakheel is about 7 km: nearby at the default 10 km', true, $km > 5 && $km < 9 && $km <= NEARBY_KM);
+check('Al Narjis to Al Malaz is not nearby', true, district_km('Al Narjis', 'Al Malaz') > NEARBY_KM);
+check('an unknown district has no distance', null, district_km('Al Olaya', 'Atlantis'));
+check('defaults: 10 points a match, a point is 0.10 SAR, half a share at most, paid by Wagti',
+    [10, 10, 50, 'wagti', 10, 3], [POINTS_PER_MATCH, POINT_VALUE_HALALAS, POINTS_MAX_SHARE_PERCENT, POINTS_DISCOUNT_PAID_BY, NEARBY_KM, RATING_MIN_SHOWN]);
+check('100 points on a 60 SAR share: all 100 used, 10 SAR off', [100, 1000], points_discount(100, 6000));
+check('1000 points on a 60 SAR share: capped at half the share (30 SAR)', [300, 3000], points_discount(1000, 6000));
+check('no points, no discount', [0, 0], points_discount(0, 6000));
+check('stars round to the nearest whole star', ['★★★★☆', '★★★☆☆'], [stars_text(4.4), stars_text(2.6)]);
+check('every sport has positions to choose from', SPORTS, array_keys(PLAYER_POSITIONS));
+
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

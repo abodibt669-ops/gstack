@@ -406,6 +406,36 @@ html[dir="rtl"] .back-link::before{content:"→ "}
 .check-line{display:flex;align-items:center;gap:8px;font-weight:600;margin:8px 0 0}
 .check-line input{width:auto;margin:0}
 
+/* ---------- PLAYER CARDS, RATINGS, POINTS (player.php, rate.php) ---------- */
+.player-card{background:var(--pitch);color:var(--chalk);border-radius:20px;padding:20px;display:grid;gap:14px;max-width:560px}
+.player-head{display:flex;align-items:center;gap:14px}
+.player-head h2{color:var(--chalk);margin:0;font-size:26px}
+.player-head .muted{color:rgba(241,243,236,.72)}
+.player-avatar{width:56px;height:56px;border-radius:50%;background:var(--volt);color:var(--pitch);display:grid;place-items:center;font-weight:900;font-size:24px;flex:none}
+.player-sports{list-style:none;display:grid;gap:6px}
+.player-sports li{background:rgba(241,243,236,.08);border-radius:10px;padding:8px 10px;border-inline-start:4px solid var(--c,var(--volt))}
+.player-sports .muted{color:rgba(241,243,236,.72)}
+.player-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.player-stats div{background:rgba(241,243,236,.08);border-radius:10px;padding:8px 10px}
+.player-stats dt{font-size:12px;color:rgba(241,243,236,.7);font-weight:700}
+.player-stats dd{font-weight:800;font-size:18px}
+.player-stats .muted{color:rgba(241,243,236,.7);font-size:13px;font-weight:600}
+.stars{color:var(--volt);letter-spacing:1px}
+.player-card [data-sport=Football]{--c:var(--football)}.player-card [data-sport=Padel]{--c:var(--padel)}.player-card [data-sport=Basketball]{--c:var(--basket)}.player-card [data-sport=Volleyball]{--c:var(--volley)}.player-card [data-sport=Tennis]{--c:var(--tennis)}
+.player-sport-rows{display:grid;gap:10px;margin-top:12px}
+.player-sport-row{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}
+.player-sport-row legend{font-weight:800;padding:0 4px}
+.points-line{margin:-18px 0 18px;font-weight:700;color:var(--pitch)}
+.points-line a{text-decoration:underline;text-underline-offset:3px}
+.rate-list{list-style:none;display:grid;gap:10px;margin:14px 0}
+.rate-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.rate-row a{font-weight:800;color:var(--pitch)}
+.rate-stars{display:inline-flex;flex-direction:row-reverse;gap:2px}
+.rate-stars input{position:absolute;opacity:0;width:1px;height:1px}
+.rate-stars label{font-size:30px;line-height:1;color:#c9d1cc;cursor:pointer;padding:2px}
+.rate-stars input:checked~label,.rate-stars label:hover,.rate-stars label:hover~label{color:#e0a800}
+.rate-stars input:focus-visible+label{outline:3px solid var(--volt);border-radius:6px}
+
 /* ---------- OPENING (index.html, js/opening.js, js/opening/frames.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest
    of the site. The camera move is pictures drawn on a canvas; "flat" = still

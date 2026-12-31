@@ -47,10 +47,45 @@ if ($share['status'] !== 'pending' || (int)$share['lapsed'] === 1
     redirect($stage === 'unpaid' ? 'my_bookings.php' : $back);
 }
 
-$amountLabel = halalas_label((int)$share['amount_halalas']);
+// Points can pay part of a player's own share (one place, not the organiser
+// paying for several). Asked once, before the invoice is made, because the
+// invoice is for what is left to pay.
+$players = players_ready($conn);
+if ($players && (int)$share['covers'] === 1 && empty($_GET['checkout'])) {
+    $decided = $_SESSION['points_decided'][$shareId] ?? null;
+    if (isPost()) {
+        csrf_check();
+        $use = input($_POST, 'points') === 'use';
+        [$pts, $off] = $use ? points_discount(points_available($conn, (int)$_SESSION['user_id'], $shareId), (int)$share['amount_halalas']) : [0, 0];
+        $by = $pts ? POINTS_DISCOUNT_PAID_BY : null;
+        $u = $conn->prepare("UPDATE group_shares SET points_used = ?, discount_halalas = ?, discount_paid_by = ? WHERE share_id = ? AND status = 'pending'");
+        $u->bind_param("iisi", $pts, $off, $by, $shareId);
+        $u->execute();
+        $_SESSION['points_decided'][$shareId] = true;
+        redirect('group_pay.php?share=' . $shareId);
+    }
+    [$pts, $off] = points_discount(points_available($conn, (int)$_SESSION['user_id'], $shareId), (int)$share['amount_halalas']);
+    if ($decided === null && $pts > 0) {
+        render_page('Checkout', view('points_choice.html', [
+            'sentence' => __('Your share is :share SAR. Your points can take :off SAR off it (:points points), so you pay :left SAR.', [
+                'share' => halalas_label((int)$share['amount_halalas']), 'off' => halalas_label($off), 'points' => $pts,
+                'left' => halalas_label((int)$share['amount_halalas'] - $off)]),
+            'left'   => halalas_label((int)$share['amount_halalas'] - $off),
+            'action' => 'group_pay.php?share=' . $shareId,
+            'csrf'   => csrf_field(),
+        ]));
+        return;
+    }
+}
+$d = $players ? $conn->prepare("SELECT discount_halalas, points_used FROM group_shares WHERE share_id = ?") : null;
+$disc = 0; $ptsUsed = 0;
+if ($d) { $d->bind_param("i", $shareId); $d->execute(); $row = $d->get_result()->fetch_assoc(); $disc = (int)$row['discount_halalas']; $ptsUsed = (int)$row['points_used']; }
+$due = (int)$share['amount_halalas'] - $disc;
+$amountLabel = halalas_label($due);
 $description = __('Group booking') . ' — ' . __($g['sport_type']) . ' — ' . $g['court_name']
              . ' (' . ltr_isolate($g['booking_date'] . ' ' . substr($g['start_time'], 0, 5) . '–' . substr($g['end_time'], 0, 5)) . ')'
-             . ((int)$share['covers'] > 1 ? ' — ' . __(':count places', ['count' => (int)$share['covers']]) : '');
+             . ((int)$share['covers'] > 1 ? ' — ' . __(':count places', ['count' => (int)$share['covers']]) : '')
+             . ($disc ? ' — ' . __(':points points: −:sar SAR', ['points' => $ptsUsed, 'sar' => halalas_label($disc)]) : '');
 
 if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
     render_page('Checkout', view('pay.html', [
@@ -65,7 +100,7 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
 }
 
 $callback = payment_url_to('group_callback.php', ['share' => $shareId]);
-$invoice  = moyasar_create_invoice((int)$share['amount_halalas'], $description, $callback, (int)$g['booking_id'],
+$invoice  = moyasar_create_invoice($due, $description, $callback, (int)$g['booking_id'],
                                    'group_pay.php?share=' . $shareId . '&checkout=1', 'share_' . $shareId);
 if (!$invoice['ok']) {
     flash('error', __('Could not start payment right now. Please try again.'));

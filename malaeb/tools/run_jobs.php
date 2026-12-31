@@ -27,7 +27,11 @@ require_once __DIR__ . '/../includes/validation.php';
 require_once __DIR__ . '/../includes/audit.php';
 require_once __DIR__ . '/../includes/template.php';
 require_once __DIR__ . '/../includes/payments.php';
+require_once __DIR__ . '/../config/features.php';
+require_once __DIR__ . '/../includes/schema.php';
+require_once __DIR__ . '/../includes/prices.php';
 require_once __DIR__ . '/../includes/groups.php';
+require_once __DIR__ . '/../includes/players.php';
 
 if (!groups_ready($conn)) {
     fwrite(STDERR, "Group booking and the waiting list are off: run migrations/005_group_booking_and_waitlist.sql first.\n");
@@ -35,4 +39,5 @@ if (!groups_ready($conn)) {
 }
 group_settle($conn);
 $told = waitlist_sweep($conn);
-fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent.\n");
+$points = points_award_matches($conn);
+fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent; {$points} match point award(s).\n");

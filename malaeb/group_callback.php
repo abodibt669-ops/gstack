@@ -40,7 +40,15 @@ if (PAYMENTS_MODE !== 'live') {
     $paymentId = input($_GET, 'id');
 }
 
-$result = moyasar_verify_payment($paymentId, (int)$share['amount_halalas'], (string)($share['invoice_ref'] ?? ''));
+// What was due: the share, less what the player's points paid (if any).
+$due = (int)$share['amount_halalas'];
+if (players_ready($conn)) {
+    $dq = $conn->prepare("SELECT discount_halalas FROM group_shares WHERE share_id = ?");
+    $dq->bind_param("i", $shareId);
+    $dq->execute();
+    $due -= (int)$dq->get_result()->fetch_assoc()['discount_halalas'];
+}
+$result = moyasar_verify_payment($paymentId, $due, (string)($share['invoice_ref'] ?? ''));
 if (!$result['paid']) {
     $suspicious = in_array($result['reason'], ['wrong_invoice', 'unbound_payment', 'amount_mismatch'], true);
     audit($suspicious ? 'payment.rejected_suspicious' : 'payment.failed', ['share' => $shareId, 'reason' => $result['reason']]);

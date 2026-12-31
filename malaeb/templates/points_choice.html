@@ -1,0 +1,16 @@
+<section class="section container">
+  <div class="card form-card pay-card">
+    <span class="sport-tag sport-tag-plain">{{t:Your points}}</span>
+    <h1>{{t:Use your points?}}</h1>
+    <p>{{sentence}}</p>
+    <p class="pay-amount"><span class="pay-amount-lbl">{{t:You pay}}</span> <span class="pay-amount-val">{{left}} <small>{{t:SAR}}</small></span></p>
+    <p class="form-hint">{{t:Points only ever pay part of your own share. The court still gets its full price.}}</p>
+    <form method="POST" action="{{action}}">
+      {{csrf}}
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit" name="points" value="use">{{t:Use my points}}</button>
+        <button class="btn btn-dark btn-sm" type="submit" name="points" value="keep">{{t:Keep them for later}}</button>
+      </div>
+    </form>
+  </div>
+</section>

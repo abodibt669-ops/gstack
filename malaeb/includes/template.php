@@ -79,6 +79,10 @@ function render_page(string $title, Html $content, string $base = ''): void {
     // the only part of the nav that changes: it depends on who is logged in
     if (isLoggedIn()) {
         $navAuth  = '<li><a href="' . e($base) . 'my_bookings.php">' . e(__('My Bookings')) . '</a></li>';
+        global $conn;
+        if (($_SESSION['role'] ?? '') === 'customer' && $conn instanceof mysqli && function_exists('players_ready') && players_ready($conn)) {
+            $navAuth .= '<li><a href="' . e($base) . 'player.php">' . e(__('My card')) . '</a></li>';
+        }
         if (isOwner()) {
             $navAuth .= '<li><a href="' . e($base) . 'owner/dashboard.php">' . e(__('My Courts')) . '</a></li>';
         }

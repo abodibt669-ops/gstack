@@ -1,0 +1,12 @@
+<div class="card form-card section-gap">
+  <h2>{{t:Edit my card}}</h2>
+  <p class="form-hint">{{points_note}}</p>
+  <form method="POST" action="player.php">
+    {{csrf}}
+    <label for="district">{{t:My district}}</label>
+    <select id="district" name="district">{{districts}}</select>
+    <label class="check-line"><input type="checkbox" name="open_to_invites" value="1"{{open_checked}}> {{t:Teams short of a player may invite me}}</label>
+    <div class="player-sport-rows">{{rows}}</div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{t:Save my card}}</button></div>
+  </form>
+</div>

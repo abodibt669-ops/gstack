@@ -88,6 +88,10 @@ foreach (SPORTS as $s) $keys[$s] = 'SPORTS';
 foreach (COURT_STATUSES as $label) $keys[$label] = 'COURT_STATUSES';
 foreach (['Confirmed', 'Pending', 'Cancelled'] as $s) $keys[$s] = 'booking status';
 foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $s) $keys[$s] = 'PRICE_DAY_NAMES';
+require_once __DIR__ . '/../config/districts.php';
+foreach (array_keys(DISTRICTS) as $s) $keys[$s] = 'DISTRICTS';
+foreach (['Beginner', 'Intermediate', 'Advanced', 'Goalkeeper', 'Defender', 'Midfielder', 'Striker', 'Left side', 'Right side', 'Either side',
+          'Guard', 'Forward', 'Center', 'Setter', 'Hitter', 'Blocker', 'Libero', 'Singles', 'Doubles'] as $s) $keys[$s] = 'PLAYER_POSITIONS / PLAYER_LEVELS';
 
 $missing = array_keys(array_diff_key($keys, $ar));
 check('every English sentence used anywhere has an Arabic translation', [], $missing);
