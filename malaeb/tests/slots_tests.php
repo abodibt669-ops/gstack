@@ -1,7 +1,7 @@
 <?php
 // ============================================================
-//  slots_tests.php — times past midnight, closed hours and the opening's
-//  nearest free time: the rules that need no database (includes/slots.php,
+//  slots_tests.php — times past midnight, closed hours, opening hours and
+//  the opening's nearest free time: the rules that need no database (includes/slots.php,
 //  the prices, the owner's numbers, a tournament's match slots).
 //
 //  Run it from the malaeb folder:   php tests/slots_tests.php
@@ -20,6 +20,7 @@ require_once __DIR__ . '/../config/features.php';
 require_once __DIR__ . '/../includes/prices.php';
 require_once __DIR__ . '/../includes/numbers.php';
 require_once __DIR__ . '/../includes/leagues.php';
+require_once __DIR__ . '/../includes/template.php';
 
 $passed = 0;
 $failed = 0;
@@ -119,6 +120,43 @@ check('the bar\'s link survives logging in, its time with it',
       [true, true, false, false],
       [return_to_ok('booking.php?court_id=1&date=2027-01-01&start=20:00&end=21:00'), return_to_ok('booking.php?court_id=1&date=2027-01-01&start=20%3A00&end=21%3A00'),
        return_to_ok('booking.php?court_id=1&date=2027-01-01&start=20:00&end=21:00&x=//evil'), return_to_ok('booking.php?court_id=1&date=<script>')]);
+
+echo "\nOpening hours (includes/slots.php)\n";
+// 4 PM to 3 AM every day; Friday off; Saturday from 1 PM. 2027-01-01 is a Friday.
+$week = [[960, 1620], [960, 1620], [960, 1620], [960, 1620], [960, 1620], null, [780, 1620]];
+check('no hours set: any time can be booked', true, hours_allow([], '2027-01-03', '04:00:00', '05:00:00'));
+check('Sunday 8 to 9 PM is inside 4 PM to 3 AM', true, hours_allow($week, '2027-01-03', '20:00:00', '21:00:00'));
+check('11 PM to 1 AM, past midnight, is inside', true, hours_allow($week, '2027-01-03', '23:00:00', '25:00:00'));
+check('after midnight on the next date (Monday 1 to 2 AM) is the Sunday evening\'s hours', true, hours_allow($week, '2027-01-04', '01:00:00', '02:00:00'));
+check('2 to 4 AM runs past closing at 3', false, hours_allow($week, '2027-01-04', '02:00:00', '04:00:00'));
+check('3 to 4 PM is before opening', false, hours_allow($week, '2027-01-03', '15:00:00', '16:00:00'));
+check('the day off: Friday evening is refused', false, hours_allow($week, '2027-01-01', '20:00:00', '21:00:00'));
+check('... but early Friday morning is still Thursday night\'s hours', true, hours_allow($week, '2027-01-01', '01:00:00', '03:00:00'));
+check('... and early Saturday morning is refused (Friday was off)', false, hours_allow($week, '2027-01-02', '01:00:00', '02:00:00'));
+check('Saturday opens at 1 PM', [true, false], [hours_allow($week, '2027-01-02', '13:00:00', '14:00:00'), hours_allow($week, '2027-01-02', '12:30:00', '13:30:00')]);
+$allDay = array_fill(0, 7, [360, 1800]);    // 6 AM to 6 AM: open round the clock
+check('open 24 hours every day: a booking across 6 AM is inside (the days join)', true, hours_allow($allDay, '2027-01-03', '05:00:00', '07:00:00'));
+check('the spans around Sunday: Saturday from 1 PM, Sunday, Monday', [[-660, 180], [960, 1620], [2400, 3060]], hours_spans($week, '2027-01-03'));
+check('days that touch join into one span', [[-1080, 3240]], hours_spans($allDay, '2027-01-03'));
+$since = new DateTimeImmutable('2027-01-03 10:00');
+$closed = hours_closed_spans($week, $since, 2);
+$at = fn(string $t): int => (new DateTimeImmutable($t))->getTimestamp();
+check('the closed times: Sunday 3 AM to 4 PM, then Monday 3 AM to 4 PM',
+      true, in_array([$at('2027-01-03 03:00'), $at('2027-01-03 16:00')], $closed, true) && in_array([$at('2027-01-04 03:00'), $at('2027-01-04 16:00')], $closed, true));
+check('the nearest free hour from Sunday 10 AM is 4 PM, the opening', $at('2027-01-03 16:00'),
+      first_free_start($at('2027-01-03 10:00'), $at('2027-01-10 10:00'), 60, $closed));
+check('from Thursday 2:30 AM the free hour is not 2:30 (it would run past 3): Thursday 4 PM', $at('2026-12-31 16:00'),
+      first_free_start($at('2026-12-31 02:30'), $at('2027-01-07 00:00'), 60, hours_closed_spans($week, new DateTimeImmutable('2026-12-31 02:30'), 3)));
+check('Friday off: from Friday noon the next free hour is Saturday 1 PM', $at('2027-01-02 13:00'),
+      first_free_start($at('2027-01-01 12:00'), $at('2027-01-08 00:00'), 60, hours_closed_spans($week, new DateTimeImmutable('2027-01-01 12:00'), 3)));
+check('no hours set: nothing is closed', [], hours_closed_spans([], $since, 3));
+check('a day\'s hours as people read them', [ltr_isolate('16:00 - 03:00'), 'Closed', 'Open 24 hours'], [hours_words([960, 1620]), hours_words(null), hours_words([360, 1800])]);
+check('why a time is refused, with that day\'s hours', ['On Sunday this court is open ' . ltr_isolate('16:00 - 03:00') . '. Please choose a time inside those hours.',
+      'This court is closed on Friday. Please choose another day.'], [hours_message($week, '2027-01-03'), hours_message($week, '2027-01-01')]);
+check('the court card: today\'s hours, or closed today', [true, true],
+      [str_contains(hours_today_html($week, '2027-01-03'), 'Open today'), str_contains(hours_today_html($week, '2027-01-01'), 'Closed today')]);
+check('no hours set: the card and the booking page show none', ['', '', '[]'], [hours_today_html([]), hours_week_html([]), hours_json([])]);
+check('the week for the form\'s script, Sunday first, null on a day off', '[[960,1620],[960,1620],[960,1620],[960,1620],[960,1620],null,[780,1620]]', hours_json($week));
 
 echo "\n----------------------------------------------\n";
 echo "{$passed} passed, {$failed} failed\n";
