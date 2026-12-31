@@ -3,7 +3,7 @@
 //  feature_tests.php — the decisions behind the features added after group
 //  booking, that need no database: time-based prices, weekly bookings,
 //  player cards, ratings and points, finding a player nearby, tournaments,
-//  the refund policy.
+//  the refund policy, extras with a booking, the owner numbers page.
 //
 //  Run it from the malaeb folder:   php tests/feature_tests.php
 // ============================================================
@@ -101,6 +101,38 @@ check('half of an odd number of halalas rounds down (the other half has the extr
 check('a move is free up to 6 hours before', [true, true, false], [can_move(0, $at('2027-01-08 09:00'), $game), can_move(0, $at('2027-01-10 14:00'), $game), can_move(0, $at('2027-01-10 14:01'), $game)]);
 check('one free move: not a second one', false, can_move(1, $at('2027-01-01 09:00'), $game));
 check('the deadlines shown before payment', ['2027-01-09 20:00', '2027-01-10 14:00'], array_map(fn($d) => $d->format('Y-m-d H:i'), refund_deadlines($game)));
+
+check('defaults: refunded once after the time, the 10% lasts 90 days', [true, 90], [REFUND_LATE_ONCE, COURT_CREDIT_DAYS]);
+check('late cancel, nobody books it: half of the court price', 6000, late_refund_amount(12000, 0, 0, 2));
+check('late cancel, someone books all of it: everything', 12000, late_refund_amount(12000, 0, 2, 2));
+check('late cancel, someone books half of it: half, plus the rest for that half', 9000, late_refund_amount(12000, 0, 2, 4));
+check('extras come back in full on a late cancel (100 court + 20 extras: 50 + 20)', [7000, 'late'], refund_for_cancel(12000, $at('2027-01-10 10:00'), $game, 2000));
+check('... and after the time: 50 + 20 if nobody books it', 7000, late_refund_amount(12000, 2000, 0, 2));
+
+// ---------------------------------------------------------------
+echo "\nExtras with a booking (includes/extras.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/extras.php';
+$offer = [['extra_id' => 1, 'kind' => 'padel_racket', 'price' => '15.00', 'max_qty' => 4], ['extra_id' => 2, 'kind' => 'water', 'price' => '3.50', 'max_qty' => 10]];
+$picked = extras_from_post($offer, ['extra_1' => '2', 'extra_2' => '3', 'extra_9' => '5']);
+check('only what the court offers is taken', [1, 2], array_column($picked, 'extra_id'));
+check('two rackets and three waters: 40.50 SAR', 40.5, extras_total($picked));
+check('never more than the most per booking', 4, extras_from_post($offer, ['extra_1' => '99'])[0]['quantity']);
+check('nothing picked, nothing added', [[], 0.0], [extras_from_post($offer, ['extra_1' => '0', 'extra_2' => '-3']), extras_total([])]);
+check('six kinds an owner can offer', 6, count(EXTRA_KINDS));
+
+// ---------------------------------------------------------------
+echo "\nThe owner numbers page (includes/numbers.php)\n";
+// ---------------------------------------------------------------
+require_once __DIR__ . '/../includes/numbers.php';
+check('a week runs Sunday to Saturday', ['2027-01-10', '2027-01-16'], array_map(fn($x) => $x->format('Y-m-d'), numbers_week($at('2027-01-13 15:00'))));
+check('... and a Sunday starts its own week', '2027-01-10', numbers_week($at('2027-01-10 01:00'))[0]->format('Y-m-d'));
+$counts = [0 => [1080 => 8, 1110 => 8, 1140 => 1]];   // Sundays: 18:00-19:00 always booked, 19:00-19:30 once in 8 weeks
+$r = numbers_empty_ranges($counts, 8, 16, 21, 25);
+check('Sunday 16:00-21:00: empty except 18:00-19:00', [[960, 1080], [1140, 1260]], $r[0]);
+check('a day with no bookings at all is empty the whole window', [[960, 1260]], $r[1]);
+check('booked in 2 of 8 weeks (25%) is not "usually empty"; the half hour after it is', [[630, 660]], numbers_empty_ranges([3 => [600 => 2]], 8, 10, 11, 25)[3]);
+check('hours read as 12 or 7.5', ['12', '7.5'], [numbers_h(12.0), numbers_h(7.5)]);
 
 echo "\n" . str_repeat('-', 46) . "\n";
 echo "{$passed} passed, {$failed} failed\n";

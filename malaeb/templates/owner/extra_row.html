@@ -1,0 +1,9 @@
+<fieldset class="owner-extra">
+  <legend><label class="check-line"><input type="checkbox" name="on_{{kind}}" value="1"{{checked}}> {{name}}</label></legend>
+  <div class="owner-extra-fields">
+    <span><label for="price_{{kind}}">{{t:Price (SAR)}}</label>
+    <input type="number" id="price_{{kind}}" name="price_{{kind}}" min="1" max="1000" step="0.5" value="{{price}}" inputmode="decimal"></span>
+    <span><label for="max_{{kind}}">{{t:Most per booking}}</label>
+    <input type="number" id="max_{{kind}}" name="max_{{kind}}" min="1" max="20" step="1" value="{{max}}" inputmode="numeric"></span>
+  </div>
+</fieldset>

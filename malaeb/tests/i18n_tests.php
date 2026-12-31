@@ -92,6 +92,7 @@ require_once __DIR__ . '/../config/districts.php';
 foreach (array_keys(DISTRICTS) as $s) $keys[$s] = 'DISTRICTS';
 foreach (['Beginner', 'Intermediate', 'Advanced', 'Goalkeeper', 'Defender', 'Midfielder', 'Striker', 'Left side', 'Right side', 'Either side',
           'Guard', 'Forward', 'Center', 'Setter', 'Hitter', 'Blocker', 'Libero', 'Singles', 'Doubles'] as $s) $keys[$s] = 'PLAYER_POSITIONS / PLAYER_LEVELS';
+foreach (['Padel racket', 'Tennis racket', 'Balls', 'Water', 'Towel', 'Team bibs'] as $s) $keys[$s] = 'EXTRA_KINDS';
 
 $missing = array_keys(array_diff_key($keys, $ar));
 check('every English sentence used anywhere has an Arabic translation', [], $missing);

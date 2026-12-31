@@ -1,0 +1,32 @@
+<section class="section container">
+  <a class="back-link" href="dashboard.php">{{t:My courts}}</a>
+  <h1 class="section-title">{{t:Your numbers}}</h1>
+  <p class="muted">{{t:This week:}} <strong>{{week}}</strong></p>
+
+  <div class="stats stats-3">
+    <div class="stat"><span class="num">{{stat_hours}}</span><span class="lbl">{{t:Hours booked this week}}</span></div>
+    <div class="stat"><span class="num">{{stat_week}}</span><span class="lbl">{{t:Income this week (SAR)}}</span></div>
+    <div class="stat"><span class="num">{{stat_month}}</span><span class="lbl">{{t:Income this month (SAR)}}</span></div>
+  </div>
+
+  <h2 class="section-title section-title-sm">{{t:Hours booked}}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Court}}</th><th>{{t:This week}}</th><th>{{t:Last week}}</th></tr></thead>
+      <tbody>{{hours_rows}}</tbody>
+    </table>
+  </div>
+
+  <h2 class="section-title section-title-sm section-gap">{{t:Usually empty}}</h2>
+  <p class="form-hint form-hint-start">{{empty_rule}} {{t:Cheaper hours can help fill them.}}</p>
+  {{empty_blocks}}
+
+  <h2 class="section-title section-title-sm section-gap">{{t:Income (SAR)}}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>{{t:Period}}</th><th>{{t:Court time}}</th><th>{{t:Extras}}</th><th>{{t:Total}}</th></tr></thead>
+      <tbody>{{income_rows}}</tbody>
+    </table>
+  </div>
+  <p class="form-hint form-hint-start">{{t:Confirmed bookings by the day they are played, at their booked price. Cancelled bookings are not counted.}}</p>
+</section>

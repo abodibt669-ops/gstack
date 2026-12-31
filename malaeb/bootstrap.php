@@ -67,4 +67,6 @@ require_once __DIR__ . '/includes/players.php';    // player cards, ratings, poi
 require_once __DIR__ . '/includes/requests.php';   // «ناقصنا لاعب»
 require_once __DIR__ . '/includes/tournaments.php'; // small tournaments
 require_once __DIR__ . '/includes/groups.php';     // group booking + the waiting list
+require_once __DIR__ . '/includes/extras.php';     // extras with a booking
 require_once __DIR__ . '/includes/refunds.php';    // the refund policy
+require_once __DIR__ . '/includes/numbers.php';    // the owner numbers page

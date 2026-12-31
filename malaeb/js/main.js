@@ -58,6 +58,11 @@ document.addEventListener("DOMContentLoaded", () => {
           total += r / 2;
         }
       }
+      // Extras picked (rackets, balls, water) are part of each week's price.
+      bookingForm.querySelectorAll("[data-extra-price]").forEach((x) => {
+        const q = Math.max(0, Math.min(parseInt(x.max, 10) || 0, parseInt(x.value, 10) || 0));
+        total += q * (parseFloat(x.dataset.extraPrice) || 0);
+      });
       const w = weeksSel ? parseInt(weeksSel.value, 10) || 1 : 1;
       priceBox.textContent = hours <= 0 ? "--"
         : total.toFixed(2) + TXT.sar + (w > 1 ? " × " + w : "") + (n > 1 ? " · " + (Math.floor(total * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
@@ -65,6 +70,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (players) players.addEventListener("change", updatePrice);
     if (dateInput) dateInput.addEventListener("change", updatePrice);
     if (weeksSel) weeksSel.addEventListener("change", updatePrice);
+    bookingForm.querySelectorAll("[data-extra-price]").forEach((x) => x.addEventListener("input", updatePrice));
 
     // "input" as well as "change", so the total keeps up while someone is still
     // typing or holding down an arrow key.

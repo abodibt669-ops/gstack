@@ -34,6 +34,7 @@ require_once __DIR__ . '/../includes/groups.php';
 require_once __DIR__ . '/../includes/players.php';
 require_once __DIR__ . '/../includes/series.php';
 require_once __DIR__ . '/../includes/tournaments.php';
+require_once __DIR__ . '/../includes/extras.php';
 require_once __DIR__ . '/../includes/refunds.php';
 
 if (!groups_ready($conn)) {
@@ -43,4 +44,5 @@ if (!groups_ready($conn)) {
 group_settle($conn);
 $told = waitlist_sweep($conn);
 $points = points_award_matches($conn);
-fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent; {$points} match point award(s).\n");
+$refunded = refunds_settle($conn);
+fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent; {$points} match point award(s); " . number_format($refunded / 100, 2) . " SAR of late-cancel refunds made.\n");

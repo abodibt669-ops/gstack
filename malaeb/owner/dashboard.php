@@ -87,6 +87,8 @@ while ($b = $bk->fetch_assoc()) {
     $cancellable = $refunds && (int)$b['ended'] === 0 && ($b['status'] === 'confirmed' || ($b['status'] === 'pending' && (int)$b['is_group'] === 1));
     $bookingRows .= view('owner/booking_row.html', [
         'actions' => raw($cancellable ? court_cancel_form('dashboard.php', (int)$b['booking_id']) : '<span class="muted">-</span>'),
+        'extras'  => raw(($xl = extras_label(booking_extras($conn, (int)$b['booking_id']))) !== ''
+                         ? '<span class="extras-line">' . e(__('Have ready: :list', ['list' => $xl])) . '</span>' : ''),
         'court'  => $b['court_name'],
         'player' => $b['player'],
         'date'   => $b['booking_date'],

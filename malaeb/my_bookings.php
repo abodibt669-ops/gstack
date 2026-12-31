@@ -61,6 +61,10 @@ if (isPost() && input($_POST, 'action') === 'cancel') {
     // cancel did nothing, so a failed cancel looked identical to a page reload.
     $done
         ? flash('success', match (true) {
+              ($wait = refund_waiting_total($conn, $bid)) !== null && ($grp ?? null)
+                  => __('Group booking cancelled. Each payer is refunded once the time has passed: all of their share if someone else books it, :pct% if not.', ['pct' => REFUND_LATE_PERCENT]),
+              $wait !== null => __('Booking cancelled. You are refunded once the time has passed: :all SAR if someone else books it, :sar SAR if not.',
+                                   ['all' => halalas_label($wait[1]), 'sar' => halalas_label($wait[0])]),
               $back > 0 && ($grp ?? null) => __('Group booking cancelled. :sar SAR in all is being refunded to everyone who paid.', ['sar' => halalas_label($back)]),
               $back > 0                   => __('Booking cancelled. :sar SAR is being refunded.', ['sar' => halalas_label($back)]),
               default                     => __("Booking cancelled."),
@@ -105,6 +109,7 @@ if ($groups) {
     group_settle($conn);
     waitlist_sweep($conn);
 }
+refunds_settle($conn);               // late cancels whose time has passed
 $cards = players_ready($conn);
 if ($cards) points_award_matches($conn);
 
@@ -220,7 +225,10 @@ if ($bookings->num_rows === 0) {
             $actions = $open ?: '<span class="muted">-</span>';
         }
         // What came back on a cancelled booking.
-        if ($refunds && $status === 'cancelled' && ($got = refunded_for($conn, (int)$b['booking_id'], $me)) > 0) {
+        if ($refunds && $status === 'cancelled' && ($w = refund_waiting_for($conn, (int)$b['booking_id'], $me)) !== null) {
+            $actions = '<div class="row-actions"><span class="refund-note">' . e(__('Refund after the time: :sar to :all SAR', ['sar' => halalas_label($w[0]), 'all' => halalas_label($w[1])])) . '</span>'
+                     . ($open ? $open : '') . '</div>';
+        } elseif ($refunds && $status === 'cancelled' && ($got = refunded_for($conn, (int)$b['booking_id'], $me)) > 0) {
             $actions = '<div class="row-actions"><span class="refund-note">' . e(__('Refunded :sar SAR', ['sar' => halalas_label($got)])) . '</span>'
                      . ($open ? $open : '') . '</div>';
         }
@@ -233,6 +241,8 @@ if ($bookings->num_rows === 0) {
         $rows .= view('partials/booking_row.html', [
             'court_name'   => $b['court_name'],
             'sport'        => $sport,
+            'extras'       => raw(($xl = extras_label(booking_extras($conn, (int)$b['booking_id']))) !== ''
+                                  ? '<span class="extras-line">' . e(__('Extras: :list', ['list' => $xl])) . '</span>' : ''),
             'date'         => $b['booking_date'],
             'time'         => time_range($b['start_time'], $b['end_time']),
             'total'        => $isGroup && !$mine
@@ -266,12 +276,12 @@ foreach (waitlist_for_user($conn, $me) as $w) {
 $waitlist = $waits !== '' ? view('my_bookings_waitlist.html', ['rows' => raw($waits)]) : '';
 
 $pts = $cards ? points_balance($conn, $me) : 0;
-$credits = credits_waiting($conn, $me);
+[$credits, $creditUntil] = credits_waiting($conn, $me);
 $content = view('my_bookings.html', [
     'points'   => raw(($cards ? '<p class="points-line"><a href="player.php">' . e(__('Your points: :points', ['points' => $pts])) . '</a> · '
                       . e(__('worth :sar SAR off your own share of a group booking', ['sar' => halalas_label($pts * POINT_VALUE_HALALAS)])) . '</p>' : '')
-                  . ($credits ? '<p class="points-line credit-line">' . e(__(':pct% off your next booking, because the court cancelled one of yours. It comes off at the checkout.',
-                                                                         ['pct' => COURT_CANCEL_CREDIT_PERCENT])) . '</p>' : '')),
+                  . ($credits ? '<p class="points-line credit-line">' . e(__(':pct% off your next booking, until :date, because the court cancelled one of yours. It comes off at the checkout.',
+                                                                         ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'date' => ltr_isolate($creditUntil)])) . '</p>' : '')),
     'alerts'   => take_flash(),
     'body'     => $body,
     'waitlist' => $waitlist,

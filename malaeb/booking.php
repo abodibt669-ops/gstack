@@ -26,6 +26,8 @@ $fEnd   = input($_GET, 'end');
 $fPlayers = 1;
 $weekly = series_ready($conn);
 $fWeeks = $weekly ? max(1, min(WEEKLY_MAX_WEEKS, (int)($_GET['weeks'] ?? 1))) : 1;
+// Extras the court offers (rackets, balls, water...), picked on the form.
+$offer = $court ? court_extras($conn, (int)$court['court_id']) : [];
 
 if ($groups) {
     group_settle($conn);           // group bookings whose time ran out free their slots
@@ -67,6 +69,9 @@ if (isPost() && $court) {
     // Every week for N weeks (1 = just this date). One payer only, for now.
     $weeks = $fWeeks = $weekly ? max(1, min(WEEKLY_MAX_WEEKS, (int)($_POST['weeks'] ?? 1))) : 1;
     $skipTaken = !empty($_POST['skip_taken']);
+    // Extras are part of the price: of every week, and of the group's total.
+    $picked = extras_from_post($offer, $_POST);
+    $xt = extras_total($picked);
 
     // One shared rule set, so this page and edit_booking.php cannot drift apart
     // again. (They had: only this one refused dates in the past.)
@@ -148,7 +153,7 @@ if (isPost() && $court) {
                 // A weekly booking: one pending booking per free week, all in
                 // one series, paid in one go (series_pay.php).
                 $sum = 0.0;
-                foreach ($free as $d) $sum += slot_price($conn, $court, $d, $start, $end);
+                foreach ($free as $d) $sum += slot_price($conn, $court, $d, $start, $end) + $xt;
                 $n = count($free);
                 $ser = $conn->prepare(
                     "INSERT INTO booking_series (user_id, court_id, start_time, end_time, first_date, weeks, total_price)
@@ -162,16 +167,17 @@ if (isPost() && $court) {
                      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)"
                 );
                 foreach ($free as $d) {
-                    $p = slot_price($conn, $court, $d, $start, $end);
+                    $p = slot_price($conn, $court, $d, $start, $end) + $xt;
                     $ins->bind_param("iisssdi", $_SESSION['user_id'], $courtId, $d, $start, $end, $p, $seriesId);
                     $ins->execute();
+                    extras_save($conn, (int)$conn->insert_id, $picked);
                 }
                 $conn->commit();
                 audit('series.created', ['series' => $seriesId, 'court' => $courtId, 'weeks' => $n, 'skipped' => count($busy), 'total' => $sum]);
                 redirect('series_pay.php?series=' . $seriesId . '&checkout=1');
             } else {
                 // Quiet hours the owner made cheaper are priced in (includes/prices.php).
-                $total = slot_price($conn, $court, $date, $start, $end);
+                $total = slot_price($conn, $court, $date, $start, $end) + $xt;
                 // Saved as 'pending' (unpaid). It only becomes 'confirmed' after
                 // the payment is verified in payment_callback.php.
                 $ins = $conn->prepare(
@@ -181,13 +187,14 @@ if (isPost() && $court) {
                 $ins->bind_param("iisssd", $_SESSION['user_id'], $courtId, $date, $start, $end, $total);
                 $ins->execute();
                 $bookingId = $conn->insert_id;
+                extras_save($conn, (int)$bookingId, $picked);
                 // A group: the organiser pays their own share first; the
                 // friends' link comes after that (includes/groups.php).
                 $shareId = $players > 1
                     ? group_create($conn, (int)$bookingId, (int)$_SESSION['user_id'], $players, $total, $payBy)
                     : 0;
                 $conn->commit();
-                audit('booking.created', ['booking' => (int)$bookingId, 'court' => $courtId, 'total' => $total, 'players' => $players]);
+                audit('booking.created', ['booking' => (int)$bookingId, 'court' => $courtId, 'total' => $total, 'players' => $players, 'extras' => $xt]);
                 if ($groups) waitlist_booked($conn, (int)$_SESSION['user_id'], $courtId, $date, $start, $end);
 
                 // Hand off to payment. Refreshing the booking page can't now
@@ -251,6 +258,7 @@ if (!$court) {
                     . e($n === 1 ? __('Just this date') : __('Every week, for :count weeks', ['count' => $n])) . '</option>',
             array_merge([1], series_week_choices()))))])->html : ''),
         'waitlist' => raw($waitlist),
+        'extras_field' => raw(extras_field_html($offer, isPost() ? $_POST : [])),
         'policy'   => checkout_policy_html(0, null, 'booking'),
     ]);
 }

@@ -3,12 +3,17 @@
 //  includes/refunds.php — the refund policy.
 //
 //    Cancel REFUND_FULL_HOURS (24) or more before the time: full refund.
-//    Cancel later: REFUND_LATE_PERCENT (half) back now, and the rest once
-//      someone else books that time.
+//    Cancel later: refunded once, after the time has passed: all of it if
+//      someone else booked the time, REFUND_LATE_PERCENT (half) if not
+//      (REFUND_LATE_ONCE; with it off: half at once, the rest when rebooked).
+//      If others booked only part of the time, the rest of the court price
+//      comes back for that part.
 //    One free move instead of cancelling (FREE_MOVES), up to
 //      MOVE_UNTIL_HOURS (6) before the time.
 //    The court cancels: full refund, plus COURT_CANCEL_CREDIT_PERCENT (10%)
-//      off the customer's next booking.
+//      off the customer's next booking, usable for COURT_CREDIT_DAYS (90).
+//    Extras picked with a booking (includes/extras.php) always come back in
+//      full: the time rule is about the court's time only.
 //    Weather or a fault stops play: full refund.
 //
 //  How it applies:
@@ -35,9 +40,11 @@
 //  so a refund is always of what was actually paid.
 //
 //  Every refund is one row in `refunds` and one call to the gateway. A late
-//  cancel makes two refunds on the same payment (half, then the other half);
-//  whether Moyasar accepts a second partial refund on one payment is not
-//  confirmed (see SERVER_SETUP.md). Off until migrations/011_refunds.sql.
+//  cancel waits as a 'pending' row until the time has passed, so a booking's
+//  payment is refunded once. The one payment of a weekly booking still gets a
+//  refund per week cancelled; whether Moyasar accepts more than one partial
+//  refund on a payment is not confirmed (see SERVER_SETUP.md).
+//  Off until migrations/011_refunds.sql.
 // ============================================================
 
 defined('MALAEB') or exit('Direct access is not allowed.');
@@ -51,9 +58,23 @@ function refunds_ready(mysqli $conn): bool {
 // ---------------------------------------------------------------
 
 // What a customer cancelling now gets back of $paid: [halalas, 'early'|'late'].
-function refund_for_cancel(int $paid, DateTimeImmutable $now, DateTimeImmutable $start): array {
+// $extras (part of $paid) always comes back in full. For a late cancel this is
+// what comes back if nobody else books the time.
+function refund_for_cancel(int $paid, DateTimeImmutable $now, DateTimeImmutable $start, int $extras = 0): array {
     $hours = ($start->getTimestamp() - $now->getTimestamp()) / 3600;
-    return $hours >= REFUND_FULL_HOURS ? [$paid, 'early'] : [intdiv($paid * REFUND_LATE_PERCENT, 100), 'late'];
+    $extras = min($extras, $paid);
+    return $hours >= REFUND_FULL_HOURS ? [$paid, 'early'] : [$extras + intdiv(($paid - $extras) * REFUND_LATE_PERCENT, 100), 'late'];
+}
+
+// A late cancel, worked out after the time: the extras, the late percentage of
+// the court price, and the rest of the court price for the part of the time
+// someone else booked ($covered of $steps half hours). All booked: everything.
+function late_refund_amount(int $paid, int $extras, int $covered, int $steps): int {
+    $extras = min($extras, $paid);
+    $court  = $paid - $extras;
+    $base   = intdiv($court * REFUND_LATE_PERCENT, 100);
+    if ($steps <= 0) return $extras + $base;
+    return $extras + $base + intdiv(($court - $base) * max(0, min($covered, $steps)), $steps);
 }
 
 // Can this booking still be moved for free?
@@ -111,13 +132,18 @@ function booking_paid_parts(mysqli $conn, int $bookingId): array {
     $b = $q->get_result()->fetch_assoc();
     if (!$b) return [];
     if (groups_ready($conn) && ($g = group_find($conn, 'booking', $bookingId))) {
-        $s = $conn->prepare("SELECT share_id, user_id, payment_id FROM group_shares WHERE group_id = ? AND status = 'paid'");
+        $s = $conn->prepare("SELECT share_id, user_id, payment_id, amount_halalas FROM group_shares WHERE group_id = ? AND status = 'paid'");
         $s->bind_param("i", $g['group_id']);
         $s->execute();
+        $rows = $s->get_result()->fetch_all(MYSQLI_ASSOC);
+        // Extras are split with the price: each share carries its part.
+        $xh = booking_extras_halalas($conn, $bookingId);
+        $th = payment_amount_halalas($b['total_price']);
         $out = [];
-        foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
-            $out[] = ['user' => (int)$r['user_id'], 'payment' => (string)$r['payment_id'],
-                      'paid' => share_paid_halalas($conn, (int)$r['share_id']), 'share' => (int)$r['share_id']];
+        foreach ($rows as $r) {
+            $paid = share_paid_halalas($conn, (int)$r['share_id']);
+            $out[] = ['user' => (int)$r['user_id'], 'payment' => (string)$r['payment_id'], 'paid' => $paid, 'share' => (int)$r['share_id'],
+                      'extras' => $th > 0 ? min($paid, intdiv($xh * (int)$r['amount_halalas'], $th)) : 0];
         }
         return $out;
     }
@@ -134,17 +160,21 @@ function booking_paid_parts(mysqli $conn, int $bookingId): array {
     } else {
         $paid = $price - credit_amount($conn, 'booking', $bookingId);
     }
-    return [['user' => (int)$b['user_id'], 'payment' => (string)$b['payment_id'], 'paid' => max(0, $paid), 'share' => 0]];
+    $paid = max(0, $paid);
+    return [['user' => (int)$b['user_id'], 'payment' => (string)$b['payment_id'], 'paid' => $paid, 'share' => 0,
+             'extras' => min($paid, booking_extras_halalas($conn, $bookingId))]];
 }
 
-// What cancelling this booking now would give back, in total (for the button).
+// What cancelling this booking now would give back, in total (for the
+// button): [halalas, 'early'|'late', everything paid].
 function refund_preview(mysqli $conn, int $bookingId, string $date, string $start): array {
-    [$total, $kind] = [0, 'early'];
+    [$total, $kind, $all] = [0, 'early', 0];
     foreach (booking_paid_parts($conn, $bookingId) as $p) {
-        [$amount, $kind] = refund_for_cancel($p['paid'], new DateTimeImmutable(), new DateTimeImmutable("{$date} {$start}"));
+        [$amount, $kind] = refund_for_cancel($p['paid'], new DateTimeImmutable(), new DateTimeImmutable("{$date} {$start}"), $p['extras']);
         $total += $amount;
+        $all   += $p['paid'];
     }
-    return [$total, $kind];
+    return [$total, $kind, $all];
 }
 
 // The booking has just been cancelled (its status is already 'cancelled').
@@ -165,8 +195,13 @@ function cancel_refunds(mysqli $conn, int $bookingId, string $why): int {
     $done = 0;
     foreach (booking_paid_parts($conn, $bookingId) as $p) {
         [$amount, $reason] = $why === 'customer'
-            ? refund_for_cancel($p['paid'], new DateTimeImmutable(), $start)
+            ? refund_for_cancel($p['paid'], new DateTimeImmutable(), $start, $p['extras'])
             : [$p['paid'], $why === 'unfilled' ? 'no_place' : $why];
+        if ($reason === 'late' && REFUND_LATE_ONCE) {
+            // Nothing yet: refunded once, after the time (refunds_settle()).
+            refund_hold($conn, $p['user'], $p['payment'], $amount, ['booking' => $bookingId, 'share' => $p['share']]);
+            continue;
+        }
         $done += refund_issue($conn, $p['user'], $p['payment'], $amount, $reason, ['booking' => $bookingId, 'share' => $p['share']]);
         if ($p['share'] && $reason !== 'late') points_return($conn, $p['share']);
         if ($why === 'court') credit_give($conn, $p['user'], $bookingId);
@@ -181,6 +216,138 @@ function refund_no_place(mysqli $conn, int $userId, string $paymentId, int $hala
     $done = refund_issue($conn, $userId, $paymentId, $halalas, 'no_place', $ref);
     if (!empty($ref['share'])) points_return($conn, (int)$ref['share']);
     return $done;
+}
+
+// A late cancel's refund, waiting for the time to pass: a 'pending' row with
+// what comes back if nobody else books the time.
+function refund_hold(mysqli $conn, int $userId, string $paymentId, int $halalas, array $ref): void {
+    if ($paymentId === '' || in_array($paymentId, ['group', 'tournament'], true)) return;
+    $b = (int)($ref['booking'] ?? 0); $s = (int)($ref['share'] ?? 0);
+    $ins = $conn->prepare("INSERT IGNORE INTO refunds (user_id, payment_id, amount_halalas, reason, booking_id, share_id, status) VALUES (?, ?, ?, 'late', ?, ?, 'pending')");
+    $ins->bind_param("isiii", $userId, $paymentId, $halalas, $b, $s);
+    $ins->execute();
+    if ($ins->affected_rows) audit('refund.waiting', ['payment' => $paymentId, 'if_not_rebooked' => $halalas] + $ref);
+}
+
+// How much of a booking's time someone else booked: [half hours booked by
+// others, half hours in all]. "Someone else": not the person who cancelled,
+// and a booking they do not play in.
+function slot_cover(mysqli $conn, int $bookingId, int $userId): array {
+    $q = $conn->prepare("SELECT court_id, booking_date, start_time, end_time FROM bookings WHERE booking_id = ?");
+    $q->bind_param("i", $bookingId);
+    $q->execute();
+    $b = $q->get_result()->fetch_assoc();
+    if (!$b) return [0, 0];
+    $o = $conn->prepare("SELECT booking_id, user_id, start_time, end_time FROM bookings
+                         WHERE court_id = ? AND booking_date = ? AND start_time < ? AND end_time > ? AND status = 'confirmed' AND booking_id <> ?");
+    $o->bind_param("isssi", $b['court_id'], $b['booking_date'], $b['end_time'], $b['start_time'], $bookingId);
+    $o->execute();
+    $others = [];
+    foreach ($o->get_result()->fetch_all(MYSQLI_ASSOC) as $r) {
+        if ((int)$r['user_id'] === $userId) continue;
+        if (function_exists('players_ready') && players_ready($conn) && in_array($userId, booking_players($conn, (int)$r['booking_id']), true)) continue;
+        $others[] = [slot_minutes($r['start_time']), slot_minutes($r['end_time'])];
+    }
+    [$from, $to] = [slot_minutes($b['start_time']), slot_minutes($b['end_time'])];
+    $steps = 0; $covered = 0;
+    for ($m = $from; $m < $to; $m += 30) {
+        $steps++;
+        foreach ($others as [$a, $z]) if ($a <= $m && $m + 30 <= $z) { $covered++; break; }
+    }
+    return [$covered, $steps];
+}
+
+// "18:30" or "18:30:00" as minutes from midnight.
+function slot_minutes(string $t): int {
+    [$h, $m] = array_map('intval', explode(':', $t));
+    return $h * 60 + $m;
+}
+
+// Late cancels whose time has passed: each refunded now, once. Cheap enough
+// for the pages that show bookings, and tools/run_jobs.php runs it too.
+function refunds_settle(mysqli $conn): int {
+    if (!refunds_ready($conn)) return 0;
+    $due = $conn->query(
+        "SELECT r.refund_id, r.user_id, r.payment_id, r.booking_id, r.share_id, r.amount_halalas
+         FROM refunds r JOIN bookings b ON b.booking_id = r.booking_id
+         WHERE r.status = 'pending' AND r.reason = 'late' AND r.gateway_ref IS NULL
+           AND TIMESTAMP(b.booking_date, b.end_time) <= NOW()
+         LIMIT 50"
+    )->fetch_all(MYSQLI_ASSOC);
+    $done = 0;
+    foreach ($due as $r) {
+        $part = null;
+        foreach (booking_paid_parts($conn, (int)$r['booking_id']) as $p) {
+            if ($p['payment'] === $r['payment_id'] && $p['share'] === (int)$r['share_id']) $part = $p;
+        }
+        [$covered, $steps] = slot_cover($conn, (int)$r['booking_id'], (int)$r['user_id']);
+        $amount = $part ? late_refund_amount($part['paid'], $part['extras'], $covered, $steps) : (int)$r['amount_halalas'];
+        $reason = $steps > 0 && $covered === $steps ? 'rebooked' : 'late';
+        // Claim it first, so two requests at once never refund it twice.
+        $c = $conn->prepare("UPDATE refunds SET gateway_ref = 'settling', amount_halalas = ? WHERE refund_id = ? AND status = 'pending' AND gateway_ref IS NULL");
+        $c->bind_param("ii", $amount, $r['refund_id']);
+        $c->execute();
+        if (!$c->affected_rows) continue;
+        if ($reason === 'rebooked') {
+            try {
+                $rn = $conn->prepare("UPDATE refunds SET reason = 'rebooked' WHERE refund_id = ?");
+                $rn->bind_param("i", $r['refund_id']);
+                $rn->execute();
+            } catch (mysqli_sql_exception $e) {
+                $reason = 'late';                 // a 'rebooked' row already exists for it (an older two-step refund)
+            }
+        }
+        $g = $amount > 0 ? gateway_refund((string)$r['payment_id'], $amount) : ['ok' => true, 'ref' => ''];
+        $st = $g['ok'] ? 'done' : 'failed';
+        $u = $conn->prepare("UPDATE refunds SET status = ?, gateway_ref = ?, done_at = IF(? = 'done', NOW(), NULL) WHERE refund_id = ?");
+        $u->bind_param("sssi", $st, $g['ref'], $st, $r['refund_id']);
+        $u->execute();
+        audit($g['ok'] ? 'refund.made' : 'refund.failed', ['refund' => (int)$r['refund_id'], 'payment' => $r['payment_id'], 'amount' => $amount,
+              'reason' => $reason, 'booked_by_others' => "{$covered}/{$steps}", 'booking' => (int)$r['booking_id'], 'share' => (int)$r['share_id']]);
+        if ($g['ok']) {
+            $done += $amount;
+            if ((int)$r['share_id'] && $reason === 'rebooked') points_return($conn, (int)$r['share_id']);
+            refund_tell($conn, (int)$r['user_id'], (int)$r['booking_id'], $amount);
+        }
+    }
+    return $done;
+}
+
+// A text: the refund for a late cancel has been made.
+function refund_tell(mysqli $conn, int $userId, int $bookingId, int $amount): void {
+    $q = $conn->prepare("SELECT u.phone, c.name, b.booking_date, b.start_time FROM users u, bookings b JOIN courts c ON c.court_id = b.court_id
+                         WHERE u.user_id = ? AND b.booking_id = ?");
+    $q->bind_param("ii", $userId, $bookingId);
+    $q->execute();
+    $r = $q->get_result()->fetch_assoc();
+    if (!$r) return;
+    $vars = ['court' => $r['name'], 'when' => $r['booking_date'] . ' ' . substr($r['start_time'], 0, 5), 'sar' => halalas_label($amount)];
+    sms_notify((string)$r['phone'], in_both_langs(fn() => __('Wagti: the refund for your cancelled booking at :court, :when, is :sar SAR.', $vars)));
+}
+
+// A late cancel's refund still waiting, for this user: [if not rebooked,
+// everything], or null.
+function refund_waiting_for(mysqli $conn, int $bookingId, int $userId): ?array {
+    $s = $conn->prepare("SELECT COALESCE(SUM(amount_halalas), 0) AS n, COUNT(*) AS c FROM refunds
+                         WHERE booking_id = ? AND user_id = ? AND status = 'pending' AND reason = 'late'");
+    $s->bind_param("ii", $bookingId, $userId);
+    $s->execute();
+    $r = $s->get_result()->fetch_assoc();
+    if (!(int)$r['c']) return null;
+    $all = 0;
+    foreach (booking_paid_parts($conn, $bookingId) as $p) if ($p['user'] === $userId) $all += $p['paid'];
+    return [(int)$r['n'], $all];
+}
+
+// The same for everyone who paid for a booking, or null.
+function refund_waiting_total(mysqli $conn, int $bookingId): ?array {
+    if (!refunds_ready($conn)) return null;
+    $s = $conn->prepare("SELECT COALESCE(SUM(amount_halalas), 0) AS n, COUNT(*) AS c FROM refunds WHERE booking_id = ? AND status = 'pending' AND reason = 'late'");
+    $s->bind_param("i", $bookingId);
+    $s->execute();
+    $r = $s->get_result()->fetch_assoc();
+    if (!(int)$r['c']) return null;
+    return [(int)$r['n'], array_sum(array_column(booking_paid_parts($conn, $bookingId), 'paid'))];
 }
 
 // What a share paid in money: its amount less points and any credit.
@@ -277,7 +444,7 @@ function booking_tell_cancelled(mysqli $conn, int $bookingId, string $why, ?arra
 // that time late (and got half back) now gets the other half: the time was
 // not lost. Not when the new booking is the late canceller's own.
 function refund_rebooked(mysqli $conn, int $newBookingId): int {
-    if (!refunds_ready($conn)) return 0;
+    if (!refunds_ready($conn) || REFUND_LATE_ONCE) return 0;      // worked out after the time instead
     $q = $conn->prepare("SELECT court_id, booking_date, start_time, end_time FROM bookings WHERE booking_id = ? AND status = 'confirmed'");
     $q->bind_param("i", $newBookingId);
     $q->execute();
@@ -292,7 +459,7 @@ function refund_rebooked(mysqli $conn, int $newBookingId): int {
     $late = $conn->prepare(
         "SELECT r.user_id, r.payment_id, r.amount_halalas, r.booking_id, r.share_id
          FROM refunds r JOIN bookings b ON b.booking_id = r.booking_id
-         WHERE r.reason = 'late' AND b.cancel_reason = 'customer' AND b.booking_id <> ?
+         WHERE r.reason = 'late' AND r.status = 'done' AND b.cancel_reason = 'customer' AND b.booking_id <> ?
            AND b.court_id = ? AND b.booking_date = ? AND b.start_time < ? AND b.end_time > ?
            AND NOT EXISTS (SELECT 1 FROM refunds x WHERE x.reason = 'rebooked' AND x.payment_id = r.payment_id
                              AND x.booking_id = r.booking_id AND x.share_id = r.share_id)"
@@ -363,7 +530,8 @@ function credit_target_live(mysqli $conn, ?string $kind, ?int $id): bool {
 function credit_offer(mysqli $conn, int $userId, string $kind, int $id, int $base): int {
     if (!refunds_ready($conn)) return 0;
     if (($have = credit_amount($conn, $kind, $id)) > 0) return $have;
-    $s = $conn->prepare("SELECT credit_id, percent, applied_kind, applied_id FROM booking_credits WHERE user_id = ? AND used_at IS NULL ORDER BY credit_id");
+    $s = $conn->prepare("SELECT credit_id, percent, applied_kind, applied_id FROM booking_credits
+                         WHERE user_id = ? AND used_at IS NULL AND created_at > NOW() - INTERVAL " . COURT_CREDIT_DAYS . " DAY ORDER BY credit_id");
     $s->bind_param("i", $userId);
     $s->execute();
     foreach ($s->get_result()->fetch_all(MYSQLI_ASSOC) as $c) {
@@ -385,12 +553,15 @@ function credit_use(mysqli $conn, string $kind, int $id): void {
     $u->execute();
 }
 
-function credits_waiting(mysqli $conn, int $userId): int {
-    if (!refunds_ready($conn)) return 0;
-    $s = $conn->prepare("SELECT COUNT(*) AS n FROM booking_credits WHERE user_id = ? AND used_at IS NULL");
+// Credits not used yet and still valid: [how many, the last day the first one can be used].
+function credits_waiting(mysqli $conn, int $userId): array {
+    if (!refunds_ready($conn)) return [0, ''];
+    $s = $conn->prepare("SELECT COUNT(*) AS n, DATE(MIN(created_at) + INTERVAL " . COURT_CREDIT_DAYS . " DAY) AS until FROM booking_credits
+                         WHERE user_id = ? AND used_at IS NULL AND created_at > NOW() - INTERVAL " . COURT_CREDIT_DAYS . " DAY");
     $s->bind_param("i", $userId);
     $s->execute();
-    return (int)$s->get_result()->fetch_assoc()['n'];
+    $r = $s->get_result()->fetch_assoc();
+    return [(int)$r['n'], (string)($r['until'] ?? '')];
 }
 
 // ---------------------------------------------------------------
@@ -399,16 +570,22 @@ function credits_waiting(mysqli $conn, int $userId): int {
 
 function refund_policy_html(?DateTimeImmutable $start, string $kind = 'booking'): string {
     if ($kind === 'tournament') {
-        $items = [__('If the court cancels the tournament: every team\'s fee back in full, and :pct% off the captain\'s next booking.', ['pct' => COURT_CANCEL_CREDIT_PERCENT])];
+        $items = [__('If the court cancels the tournament: every team\'s fee back in full, and :pct% off a booking in the next :days days for the captain.',
+                     ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'days' => COURT_CREDIT_DAYS])];
     } else {
         [$full, $move] = $start ? refund_deadlines($start) : [null, null];
         $when = fn(?DateTimeImmutable $d) => $d ? ltr_isolate($d->format('Y-m-d H:i')) : '';
         $items = [
             $start ? __('Cancel by :when: full refund.', ['when' => $when($full)]) : __('Cancel :hours hours or more before the time: full refund.', ['hours' => REFUND_FULL_HOURS]),
-            __('Later: :pct% back, and the rest if someone else books the time.', ['pct' => REFUND_LATE_PERCENT]),
+            REFUND_LATE_ONCE
+                ? __('Later: once the time has passed, all of it back if someone else booked the time, :pct% if not.', ['pct' => REFUND_LATE_PERCENT])
+                : __('Later: :pct% back, and the rest if someone else books the time.', ['pct' => REFUND_LATE_PERCENT]),
             $start ? __('One free move instead of cancelling, until :when.', ['when' => $when($move)]) : __('One free move instead of cancelling, up to :hours hours before.', ['hours' => MOVE_UNTIL_HOURS]),
-            __('If the court cancels: full refund and :pct% off your next booking. Weather or a fault: full refund.', ['pct' => COURT_CANCEL_CREDIT_PERCENT]),
+            __('If the court cancels: full refund and :pct% off a booking in the next :days days. Weather or a fault: full refund.',
+               ['pct' => COURT_CANCEL_CREDIT_PERCENT, 'days' => COURT_CREDIT_DAYS]),
         ];
+        global $conn;
+        if ($conn instanceof mysqli && extras_ready($conn)) $items[] = __('Extras (rackets, balls, water) always come back in full.');
         if ($kind === 'group') $items[] = __('In a group booking each share is refunded on its own, by the same rule, to whoever paid it.');
         if ($kind === 'series') $items[] = __('In a weekly booking each week follows the rule on its own date.');
     }
@@ -440,11 +617,18 @@ function cancel_button_text(mysqli $conn, array $b, bool $group, bool $collectin
     $plain = $group ? __('Cancel this group booking? Everyone who paid a share is told by text.')
                     : ($b['series_id'] ? __('Cancel this week only?') : __('Cancel this booking?'));
     if (!refunds_ready($conn)) return [__('Cancel'), $plain];
-    [$amount, $kind] = refund_preview($conn, (int)$b['booking_id'], $b['booking_date'], $b['start_time']);
+    [$amount, $kind, $all] = refund_preview($conn, (int)$b['booking_id'], $b['booking_date'], $b['start_time']);
     if ($collecting || $kind === 'early') {
         return [__('Cancel (full refund)'), $group
             ? __('Cancel this group booking? Everyone who paid gets their share back in full.')
             : $plain . ' ' . __('You get :sar SAR back in full.', ['sar' => halalas_label($amount)])];
+    }
+    if (REFUND_LATE_ONCE) {
+        return [__('Cancel (:pct% or all back)', ['pct' => REFUND_LATE_PERCENT]), $group
+            ? __('Cancel this group booking? It is less than :hours hours away, so once the time has passed everyone who paid gets all of their share back if someone else booked the time, or :pct% if not.',
+                 ['hours' => REFUND_FULL_HOURS, 'pct' => REFUND_LATE_PERCENT])
+            : $plain . ' ' . __('It is less than :hours hours away. Once the time has passed you get :all SAR back if someone else booked it, or :sar SAR if not.',
+                 ['hours' => REFUND_FULL_HOURS, 'all' => halalas_label($all), 'sar' => halalas_label($amount)])];
     }
     return [__('Cancel (:pct% back)', ['pct' => REFUND_LATE_PERCENT]), $group
         ? __('Cancel this group booking? It is less than :hours hours away, so everyone who paid gets :pct% of their share back now, and the rest if someone else books the time.',

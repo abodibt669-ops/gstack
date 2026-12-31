@@ -39,6 +39,12 @@ $n->execute();
 $weeks = (int)$n->get_result()->fetch_assoc()['n'];
 $description = __('Weekly booking') . ' — ' . __($s['sport_type']) . ' — ' . $s['court_name'] . ' ('
              . __(':count weeks', ['count' => $weeks]) . ', ' . ltr_isolate(substr($s['start_time'], 0, 5) . '–' . substr($s['end_time'], 0, 5)) . ')';
+// Extras come with every week.
+$fw = $conn->prepare("SELECT MIN(booking_id) AS b FROM bookings WHERE series_id = ?");
+$fw->bind_param("i", $seriesId);
+$fw->execute();
+$xl = extras_label(booking_extras($conn, (int)($fw->get_result()->fetch_assoc()['b'] ?? 0)));
+if ($xl !== '') $description .= ' — ' . __(':list each week', ['list' => $xl]);
 $credit = credit_offer($conn, (int)$_SESSION['user_id'], 'series', $seriesId, payment_amount_halalas($s['total_price']));
 $amount = payment_amount_halalas($s['total_price']) - $credit;
 
