@@ -161,6 +161,9 @@ CREATE TABLE IF NOT EXISTS booking_groups (
     -- as it was when the group was made, so changing the setting later never
     -- changes the rules for groups already under way.
     unpaid_policy ENUM('organizer','cancel') NOT NULL,
+    -- An open match (migrations/016): the organiser's level when they opened it.
+    open_level    TINYINT UNSIGNED NULL DEFAULT NULL,
+    opened_at     TIMESTAMP NULL DEFAULT NULL,
     -- When the organiser was told the deadline had passed (once).
     reminded_at   TIMESTAMP NULL DEFAULT NULL,
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -270,6 +273,7 @@ CREATE TABLE IF NOT EXISTS player_profiles (
     show_photo      TINYINT(1) NOT NULL DEFAULT 0,
     show_side       TINYINT(1) NOT NULL DEFAULT 1,
     show_bio        TINYINT(1) NOT NULL DEFAULT 1,
+    show_in_ranking TINYINT(1) NOT NULL DEFAULT 0,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_profile_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );

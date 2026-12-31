@@ -96,3 +96,13 @@ define('PHOTO_MAX_BYTES', feature_int('WAGTI_PHOTO_MAX_KB', 2048, 100, 10240) * 
 define('PHOTO_SIZE', feature_int('WAGTI_PHOTO_SIZE', 480, 160, 1024));
 // The line about yourself, at most this many characters.
 const CARD_BIO_MAX = 120;
+
+// --- open matches by level, the district ranking ------------------------
+// Who may join an open match: a level (1-99) within this many points of the
+// organiser's. A player's level in a sport is their overall number there
+// (from ratings), or, until they have enough ratings, the level on their card.
+define('OPEN_MATCH_BAND', feature_int('WAGTI_OPEN_MATCH_BAND', 12, 3, 50));
+// The level a card's own level counts as, for a player without enough ratings.
+const LEVEL_FROM_CARD = ['beginner' => 40, 'intermediate' => 60, 'advanced' => 80];
+// How many players a district ranking lists.
+define('RANKING_SIZE', feature_int('WAGTI_RANKING_SIZE', 20, 5, 100));
