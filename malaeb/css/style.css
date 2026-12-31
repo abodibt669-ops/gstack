@@ -454,6 +454,15 @@ html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
 .tournament-foot{margin-top:6px}
 .footer-link{color:var(--volt);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:700px){.nav-links .nav-optional{display:none}}
+/* Phones: every link in the header is at least 44px tall to a finger, without
+   changing how it looks (an invisible margin around it takes the tap). */
+@media(max-width:700px){
+  .site-header .brand{min-height:44px}
+  .nav-links a,.nav-links button{position:relative}
+  .nav-links a::before,.nav-links button::before{content:"";position:absolute;inset:-8px 0}
+  .nav-links a:not(.btn):not(.lang-switch)::before{inset:-14px 0}
+  main .btn-sm{min-height:44px}
+}
 
 /* ---------- OPENING (index.html, js/opening.js, js/opening/scene.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest
@@ -658,7 +667,7 @@ html[lang="ar"] .pc-ovr-new,html[lang="ar"] .pc-pos{font-size:20px}
 .skill-scale label{width:40px;height:40px;display:grid;place-items:center;border:1.5px solid var(--line);border-radius:10px;font-weight:800;cursor:pointer;margin:0;color:var(--pitch);background:#fff}
 .skill-scale input:checked+label{background:var(--pitch);color:var(--volt);border-color:var(--pitch)}
 .skill-scale input:focus-visible+label{outline:3px solid var(--volt);outline-offset:2px}
-.rate-card-link{display:inline-block;font-size:13px;margin-bottom:8px;text-decoration:underline}
+.rate-card-link{display:inline-flex;align-items:center;min-height:44px;font-size:14px;margin-bottom:2px;text-decoration:underline;text-underline-offset:3px}
 /* open matches, the district ranking */
 .match-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
 .match-filter select{width:auto;flex:1 1 160px;margin:0}
