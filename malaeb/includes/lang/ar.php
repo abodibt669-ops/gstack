@@ -1267,7 +1267,7 @@ return [
     'Dust storms are not switched on yet on this server.' => 'عواصف الغبار غير مفعّلة على هذا الخادم بعد.',
     'Storm removed. Bookings already moved stay where they are.' => 'تم حذف العاصفة. الحجوزات اللي انتقلت تبقى مكانها.',
     'That storm was not found.' => 'العاصفة هذه غير موجودة.',
-    'Dust storm marked. Players booked in it can now move for free; :count were sent a text.' => 'تم تسجيل عاصفة الغبار. اللاعبون المحجوزون فيها يقدرون ينقلون مجاناً؛ انرسلت رسالة لـ :count.',
+    'Dust storm marked. Players booked in it can now move for free. Texts sent: :count.' => 'تم تسجيل عاصفة الغبار. اللاعبون المحجوزون فيها يقدرون ينقلون مجاناً. الرسائل المرسلة: :count.',
     'Every court on Wagti' => 'كل ملاعب وقتي',
     'Every court' => 'كل الملاعب',
     'Remove this storm? Players can then no longer move for free because of it.' => 'تحذف هذه العاصفة؟ بعدها ما يقدر اللاعبون ينقلون مجاناً بسببها.',

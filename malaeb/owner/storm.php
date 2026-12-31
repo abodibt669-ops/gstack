@@ -32,7 +32,7 @@ if (isPost()) {
           'all' => $isAdmin && !empty($_POST['all_courts'])];
     $r = storm_add($conn, $f['all'] ? null : $f['courts'], $me, $f['date'], $f['start'], $f['end']);
     if (is_array($r)) {
-        flash('success', __('Dust storm marked. Players booked in it can now move for free; :count were sent a text.', ['count' => $r[1]]));
+        flash('success', __('Dust storm marked. Players booked in it can now move for free. Texts sent: :count.', ['count' => $r[1]]));
         redirect('storm.php');
     }
     $error = $r;
