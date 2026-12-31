@@ -61,3 +61,29 @@ define('MOVE_UNTIL_HOURS', feature_int('WAGTI_MOVE_UNTIL_HOURS', 6, 0, 720));
 // When the court cancels: a full refund, plus this much off the next booking.
 define('COURT_CANCEL_CREDIT_PERCENT', feature_int('WAGTI_COURT_CREDIT_PERCENT', 10, 0, 100));
 
+// Refunded once, after the time has passed: everything if someone else booked
+// the time, the late percentage if not (avoids two partial refunds on one
+// payment). 0 = half straight away, the other half when someone else books.
+define('REFUND_LATE_ONCE', feature_int('WAGTI_REFUND_LATE_ONCE', 1, 0, 1) === 1);
+// How long the court-cancel discount can be used, in days.
+define('COURT_CREDIT_DAYS', feature_int('WAGTI_COURT_CREDIT_DAYS', 90, 1, 3650));
+
+// --- extras with a booking --------------------------------------------
+// What a court can offer with a booking. A fixed list, so the site can name
+// each one in Arabic and English; the owner picks which, and the price.
+const EXTRA_KINDS = [
+    'padel_racket'  => 'Padel racket',
+    'tennis_racket' => 'Tennis racket',
+    'balls'         => 'Balls',
+    'water'         => 'Water',
+    'towel'         => 'Towel',
+    'bibs'          => 'Team bibs',
+];
+
+// --- the owner numbers page -------------------------------------------
+// "Usually empty": booked in fewer than NUMBERS_EMPTY_PERCENT of the last
+// NUMBERS_WEEKS weeks, looked at between these hours of the day.
+define('NUMBERS_WEEKS', feature_int('WAGTI_NUMBERS_WEEKS', 8, 2, 52));
+define('NUMBERS_EMPTY_PERCENT', feature_int('WAGTI_NUMBERS_EMPTY_PERCENT', 25, 1, 100));
+define('NUMBERS_DAY_FROM', feature_int('WAGTI_NUMBERS_DAY_FROM', 6, 0, 23));
+define('NUMBERS_DAY_TO', feature_int('WAGTI_NUMBERS_DAY_TO', 24, 1, 24));
