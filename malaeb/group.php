@@ -22,6 +22,16 @@ $self = 'group.php?t=' . $g['token'];
 if (isPost()) {
     requireLogin();
     csrf_check();
+    // The organiser opens the match to players at their level, or closes it.
+    if (in_array(input($_POST, 'action'), ['open_match', 'close_match'], true) && matches_ready($conn)) {
+        $why = open_match_set($conn, $g, (int)$_SESSION['user_id'], input($_POST, 'action') === 'open_match');
+        $why === ''
+            ? flash('success', input($_POST, 'action') === 'open_match'
+                ? __('Your match is open: players at your level can find it in Open matches and take a place.')
+                : __('Your match is no longer open to other players. The link still works for your friends.'))
+            : flash('error', $why);
+        redirect($self);
+    }
     $kind = input($_POST, 'action') === 'rest' ? 'rest' : 'own';
     $r = group_open_share($conn, (int)$g['group_id'], (int)$_SESSION['user_id'], $kind);
     if (isset($r['share'])) redirect('group_pay.php?share=' . $r['share']);
@@ -88,6 +98,16 @@ switch ($stage) {
         } elseif ($organizer) {
             if ($open > 0 && $stage === 'collecting' && requests_ready($conn)) {
                 $actions .= '<a class="btn btn-primary" href="need_player.php?t=' . e($g['token']) . '">' . e(__('Short of a player? Find one nearby')) . '</a>';
+            }
+            // Or let any player at the organiser's level take the open places.
+            if ($open > 0 && $stage === 'collecting' && matches_ready($conn)) {
+                if (($g['open_level'] ?? null) === null) {
+                    $actions .= post_button($self, ['t' => $g['token'], 'action' => 'open_match'], __('Open to players at my level'), 'btn btn-dark')->html;
+                } else {
+                    [$lo, $hi] = level_range((int)$g['open_level']);
+                    $actions .= '<p class="group-open">' . e(__('Open match: players at levels :lo to :hi can take a place.', ['lo' => $lo, 'hi' => $hi])) . '</p>'
+                              . post_button($self, ['t' => $g['token'], 'action' => 'close_match'], __('Close to other players'), 'btn btn-outline btn-sm')->html;
+                }
             }
             if ($open > 0 && ($stage === 'collecting' || $g['unpaid_policy'] === 'organizer')) {
                 $actions .= post_button($self, ['t' => $g['token'], 'action' => 'rest'],

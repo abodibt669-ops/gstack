@@ -70,3 +70,4 @@ require_once __DIR__ . '/includes/groups.php';     // group booking + the waitin
 require_once __DIR__ . '/includes/extras.php';     // extras with a booking
 require_once __DIR__ . '/includes/refunds.php';    // the refund policy
 require_once __DIR__ . '/includes/numbers.php';    // the owner numbers page
+require_once __DIR__ . '/includes/matches.php';    // open matches by level, the district ranking

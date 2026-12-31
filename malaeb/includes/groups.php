@@ -132,8 +132,8 @@ function group_find(mysqli $conn, string $by, string|int $value, bool $lock = fa
     $type = $by === 'token' ? 's' : 'i';
     $forUpdate = $lock ? ' FOR UPDATE' : '';
     $stmt = $conn->prepare(
-        "SELECT g.group_id, g.booking_id, g.token, g.players, g.first_halalas, g.share_halalas,
-                g.pay_by, g.unpaid_policy,
+        // g.* also brings the columns later migrations add (open_level, 016).
+        "SELECT g.*,
                 b.user_id AS organizer_id, b.court_id, b.booking_date, b.start_time, b.end_time,
                 b.total_price, b.status, b.hold_until,
                 c.name AS court_name, c.sport_type, c.location, u.full_name AS organizer_name
@@ -460,3 +460,4 @@ function group_tell(mysqli $conn, array $g, string $what): void {
     });
     foreach (array_unique(array_filter($phones)) as $phone) sms_notify((string)$phone, $text);
 }
+
