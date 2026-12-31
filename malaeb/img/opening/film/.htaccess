@@ -1,0 +1,37 @@
+# ============================================================
+#  The opening's pictures (see includes/opening_frames.php).
+#  Only .webp and .jpg files are served from this folder, and each is cached
+#  for a year without asking again ("immutable"). That is safe because the
+#  page asks for every picture as name.webp?v=<hash of all the files>: new or
+#  changed pictures get a new address, so no visitor keeps an old one.
+#
+#    <Sport>/p/000-111.webp   the film, tall screens
+#    <Sport>/w/000-111.webp   the film, wide screens
+#    <Sport>/t/000-047.webp   the court from all round (the court viewer)
+#    <Sport>/c/               the clock of twelve courts: p, w (the clock),
+#                             h7-h10 (each hour lit), near, ball (a 6x4
+#                             sprite), still-p/w and close-p/w (stills)
+#    front-<Sport>-p/w.webp   the masts and lamps in front of the name
+#    ball-<Sport>.jpg, card-<Sport>.jpg   the sport buttons and court cards
+# ============================================================
+
+<IfModule mod_mime.c>
+    AddType image/webp .webp
+</IfModule>
+
+<FilesMatch "\.(webp|jpg)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </IfModule>
+</FilesMatch>
+
+# Anything else that ends up here (a zip, a note, a stray script) is not served.
+<FilesMatch "^(?!.+\.(webp|jpg)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
