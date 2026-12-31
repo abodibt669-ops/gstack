@@ -2,7 +2,8 @@
 // ============================================================
 //  includes/password_reset.php — "forgot your password?".
 //
-//  forgot.php          email -> a 6-digit code texted to the account's phone
+//  forgot.php          email -> a 6-digit code texted to the account's phone,
+//                      or emailed to that address (WAGTI_CODE_CHANNEL=email)
 //  reset_code.php      the code, on the same animated screen as sign-up
 //  reset_password.php  a new password; every other sign-in is then ended
 //
@@ -16,8 +17,8 @@
 //  When those disagree with the session (a limit stopped a text, say), the
 //  visitor just sees "not a match", the same as for a stranger.
 //
-//  Admin accounts are not reset by text message: whoever took over the
-//  admin's phone number (a SIM swap) would get the whole site. They get the
+//  Admin accounts are not reset by code, by text or by email: whoever took
+//  over the admin's phone number (a SIM swap) or mailbox would get the whole site. They get the
 //  same neutral screens, and reset from the server (SERVER_SETUP.md).
 // ============================================================
 
@@ -36,7 +37,8 @@ function reset_start(mysqli $conn, string $email): void {
     $stmt->bind_param("s", $email);
     $stmt->execute();
     $user = $stmt->get_result()->fetch_assoc();
-    $eligible = $user && $user['role'] !== 'admin' && trim((string)$user['phone']) !== '';
+    // By text the account needs a phone number; by email the address is the account's own.
+    $eligible = $user && $user['role'] !== 'admin' && (CODE_CHANNEL === 'email' || trim((string)$user['phone']) !== '');
 
     // Fresh session id: from here the session carries a step of a reset.
     session_regenerate_id(true);
@@ -93,6 +95,7 @@ function reset_check(mysqli $conn, string $entered): array {
         audit('password_reset.code_' . $verdict['result'], ['account' => (int)$st['uid']]);
         if ($verdict['result'] === 'ok') {
             $_SESSION['reset']['verified_at'] = time();
+            $_SESSION['reset']['channel'] = $verdict['channel'];     // what the code proved
             return ['result' => 'ok', 'tries_left' => (int)$st['tries']];
         }
     }
@@ -140,10 +143,15 @@ function reset_complete(mysqli $conn, array $user, string $newPassword): void {
     $hash = password_hash($newPassword, PASSWORD_DEFAULT, PASSWORD_OPTIONS);
     $uid  = (int)$user['user_id'];
     // session_epoch + 1 is what ends the other sessions (includes/auth.php).
-    $up = $conn->prepare(
-        "UPDATE users SET password = ?, session_epoch = session_epoch + 1,
-                          phone_verified_at = COALESCE(phone_verified_at, NOW())
-         WHERE user_id = ?"
+    // The code also proved what it was sent to: the phone by text, the email
+    // address by email (never the phone).
+    $up = $conn->prepare(($_SESSION['reset']['channel'] ?? 'sms') === 'email'
+        ? "UPDATE users SET password = ?, session_epoch = session_epoch + 1,
+                            email_verified_at = COALESCE(email_verified_at, NOW())
+           WHERE user_id = ?"
+        : "UPDATE users SET password = ?, session_epoch = session_epoch + 1,
+                            phone_verified_at = COALESCE(phone_verified_at, NOW())
+           WHERE user_id = ?"
     );
     $up->bind_param("si", $hash, $uid);
     $up->execute();

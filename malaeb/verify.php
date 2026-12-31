@@ -19,7 +19,7 @@ if ($userId <= 0 || !otp_enabled($conn)) {
     redirect('login.php');
 }
 
-$stmt = $conn->prepare("SELECT user_id, full_name, phone, role, phone_verified_at FROM users WHERE user_id = ?");
+$stmt = $conn->prepare("SELECT user_id, full_name, email, phone, role, phone_verified_at, " . otp_email_col() . " AS email_verified_at FROM users WHERE user_id = ?");
 $stmt->bind_param("i", $userId);
 $stmt->execute();
 $user = $stmt->get_result()->fetch_assoc();
@@ -29,7 +29,7 @@ if (!$user) {
 }
 
 // Already confirmed (a second tab finished first): nothing left to prove.
-if ($user['phone_verified_at'] !== null) {
+if (!otp_unconfirmed($user)) {
     loginUser($user);
     redirect(after_login($user['role']));
 }
@@ -71,7 +71,9 @@ if (isPost()) {
                 'result'  => 'ok',
                 'good'    => true,
                 'message' => __('Verified'),
-                'detail'  => __('Your number is confirmed. Welcome to Wagti!'),
+                'detail'  => $verdict['channel'] === 'email'
+                    ? __('Your email is confirmed. Welcome to Wagti!')
+                    : __('Your number is confirmed. Welcome to Wagti!'),
                 'next'    => $next,
             ], 'verify.php', $next);
         }
@@ -98,8 +100,11 @@ $live = $latest && $latest['used_at'] === null && (int)$latest['is_expired'] ===
 
 code_screen_render(
     'Enter the code',
-    raw(e(__('We sent a 6-digit code to')) . ' <bdi class="otp-phone" dir="ltr">'
-        . e(otp_mask_phone((string)$user['phone'])) . '</bdi>'),
+    CODE_CHANNEL === 'email'
+        ? raw(e(__('We emailed a 6-digit code to')) . ' <bdi class="otp-phone" dir="ltr">' . e(mail_mask((string)$user['email'])) . '</bdi>. '
+              . e(__('Check your email, and the spam folder if it is not there.')))
+        : raw(e(__('We sent a 6-digit code to')) . ' <bdi class="otp-phone" dir="ltr">'
+              . e(otp_mask_phone((string)$user['phone'])) . '</bdi>'),
     'verify.php',
     otp_resend_wait($latest),
     $live ? '' : __('No code is waiting. Send a new code.'),

@@ -1,7 +1,10 @@
 <?php
 // ============================================================
 //  includes/otp.php — the one-time code that proves a new customer owns
-//  the mobile number they signed up with.
+//  the mobile number (or, with WAGTI_CODE_CHANNEL=email, the email address)
+//  they signed up with. config/codes.php picks the channel; a code proves
+//  only what it was sent to: an email code sets users.email_verified_at and
+//  never phone_verified_at.
 //
 //  The flow:
 //    register.php / login.php  a correct sign-up (or a correct password on
@@ -34,8 +37,9 @@
 
 defined('MALAEB') or exit('Direct access is not allowed.');
 
-require_once __DIR__ . '/../config/sms.php';
+require_once __DIR__ . '/../config/codes.php';    // loads config/sms.php too
 require_once __DIR__ . '/sms.php';
+require_once __DIR__ . '/mail.php';
 
 const OTP_LENGTH              = 6;
 const OTP_MAX_TRIES           = 3;
@@ -134,49 +138,86 @@ function otp_resend_wait(?array $row): int {
 //  Database side.
 // ---------------------------------------------------------------
 
-// True when the database has what the code step needs (see the migration).
-function otp_ready(mysqli $conn): bool {
-    static $ready = null;
-    if ($ready !== null) return $ready;
+// Which of the code step's columns the database has: 'base' (migrations 002
+// and 004) and 'email' (migration 013).
+function otp_columns(mysqli $conn): array {
+    static $have = null;
+    if ($have !== null) return $have;
     try {
         $row = $conn->query(
             "SELECT
                (SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
-                   AND COLUMN_NAME = 'phone_verified_at')
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'phone_verified_at')
              + (SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'phone_codes'
-                   AND COLUMN_NAME = 'purpose') AS n"
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'phone_codes' AND COLUMN_NAME = 'purpose') AS base,
+               (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'email_verified_at')
+             + (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'phone_codes' AND COLUMN_NAME = 'channel') AS email"
         )->fetch_assoc();
-        $ready = (int)$row['n'] === 2;
+        $have = ['base' => (int)$row['base'] === 2, 'email' => (int)$row['email'] === 2];
     } catch (mysqli_sql_exception $e) {
-        $ready = false;
+        $have = ['base' => false, 'email' => false];
     }
-    if (!$ready) {
-        error_log('Wagti: phone codes are off until migrations/002_phone_verification.sql and 004_password_reset.sql are run.');
+    return $have;
+}
+
+// True when the database has what the code step needs (see the migrations).
+function otp_ready(mysqli $conn): bool {
+    static $said = false;
+    $have  = otp_columns($conn);
+    $ready = $have['base'] && (CODE_CHANNEL !== 'email' || $have['email']);
+    if (!$ready && !$said) {
+        $said = true;
+        error_log($have['base']
+            ? 'Wagti: codes by email are off until migrations/013_email_codes.sql is run.'
+            : 'Wagti: phone codes are off until migrations/002_phone_verification.sql and 004_password_reset.sql are run.');
     }
     return $ready;
 }
 
 // The switch every page asks: is the code step on for this request?
 function otp_enabled(mysqli $conn): bool {
-    return PHONE_VERIFY_ENABLED && otp_ready($conn);
+    return CODES_ENABLED && otp_ready($conn);
 }
 
+// Does this account still have to prove itself with a code? By SMS: its
+// phone number. By email: its email address, unless the phone is already
+// proven (accounts from before, or confirmed by text). Switching back to SMS
+// later asks email-only accounts for a phone code at their next login.
 function otp_needs_verification(mysqli $conn, int $userId): bool {
     if (!otp_enabled($conn)) return false;
-    $stmt = $conn->prepare("SELECT phone_verified_at FROM users WHERE user_id = ?");
+    $stmt = $conn->prepare("SELECT phone_verified_at, " . otp_email_col() . " AS email_verified_at FROM users WHERE user_id = ?");
     $stmt->bind_param("i", $userId);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
-    return $row !== null && $row['phone_verified_at'] === null;
+    return $row !== null && otp_unconfirmed($row);
+}
+
+// The same decision over a users row (phone_verified_at, email_verified_at).
+function otp_unconfirmed(array $row): bool {
+    return CODE_CHANNEL === 'email'
+        ? $row['phone_verified_at'] === null && ($row['email_verified_at'] ?? null) === null
+        : $row['phone_verified_at'] === null;
+}
+
+// users.email_verified_at for a SELECT, or NULL before migration 013.
+function otp_email_col(): string {
+    global $conn;
+    return ($conn instanceof mysqli && otp_columns($conn)['email']) ? 'email_verified_at' : 'NULL';
+}
+
+// phone_codes.channel for a SELECT, or 'sms' before migration 013.
+function otp_channel_col(): string {
+    global $conn;
+    return ($conn instanceof mysqli && otp_columns($conn)['email']) ? 'channel' : "'sms'";
 }
 
 // The customer's most recent code, with its age worked out by the database
 // so the clock that wrote created_at is the same one that reads it.
 function otp_latest(mysqli $conn, int $userId, bool $forUpdate = false, string $purpose = 'signup'): ?array {
     $stmt = $conn->prepare(
-        "SELECT code_id, user_id, purpose, code_hash, attempts, used_at,
+        "SELECT code_id, user_id, purpose, " . otp_channel_col() . " AS channel, code_hash, attempts, used_at,
                 expires_at <= NOW()                      AS is_expired,
                 TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age
          FROM phone_codes WHERE user_id = ? AND purpose = ?
@@ -208,6 +249,15 @@ function otp_send(mysqli $conn, int $userId, string $phone, string $purpose = 's
         return ['ok' => false, 'reason' => 'limit', 'wait' => 0];
     }
 
+    // By email: to the address on the account, never one typed on the screen.
+    $email = null;
+    if (CODE_CHANNEL === 'email') {
+        $e = $conn->prepare("SELECT email FROM users WHERE user_id = ?");
+        $e->bind_param("i", $userId);
+        $e->execute();
+        $email = (string)($e->get_result()->fetch_assoc()['email'] ?? '');
+    }
+
     $code = otp_new_code();
     $hash = otp_hash($userId, $code, $purpose);
 
@@ -218,11 +268,15 @@ function otp_send(mysqli $conn, int $userId, string $phone, string $purpose = 's
     $old->bind_param("is", $userId, $purpose);
     $old->execute();
 
-    $ins = $conn->prepare(
-        "INSERT INTO phone_codes (user_id, purpose, phone, ip, code_hash, expires_at)
-         VALUES (?, ?, ?, ?, ?, NOW() + INTERVAL " . OTP_TTL_MINUTES . " MINUTE)"
-    );
-    $ins->bind_param("issss", $userId, $purpose, $phone, $ip, $hash);
+    $channel = CODE_CHANNEL;
+    $ins = $conn->prepare($email !== null
+        ? "INSERT INTO phone_codes (user_id, purpose, channel, phone, email, ip, code_hash, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, NOW() + INTERVAL " . OTP_TTL_MINUTES . " MINUTE)"
+        : "INSERT INTO phone_codes (user_id, purpose, phone, ip, code_hash, expires_at)
+           VALUES (?, ?, ?, ?, ?, NOW() + INTERVAL " . OTP_TTL_MINUTES . " MINUTE)");
+    $email !== null
+        ? $ins->bind_param("issssss", $userId, $purpose, $channel, $phone, $email, $ip, $hash)
+        : $ins->bind_param("issss", $userId, $purpose, $phone, $ip, $hash);
     $ins->execute();
     $codeId = $ins->insert_id;
 
@@ -235,7 +289,10 @@ function otp_send(mysqli $conn, int $userId, string $phone, string $purpose = 's
              ['code' => $code, 'minutes' => OTP_TTL_MINUTES])
         : __('Your Wagti code is :code. It expires in :minutes minutes. Never share it with anyone.',
              ['code' => $code, 'minutes' => OTP_TTL_MINUTES]);
-    if (!sms_send($phone, $text, $code)) {
+    $delivered = $email !== null
+        ? mail_send($email, otp_mail_subject($purpose), otp_mail_text($purpose, $code), $code)
+        : sms_send($phone, $text, $code);
+    if (!$delivered) {
         // Nobody received it, so nobody should be able to use it.
         $dead = $conn->prepare("UPDATE phone_codes SET used_at = NOW() WHERE code_id = ?");
         $dead->bind_param("i", $codeId);
@@ -263,8 +320,11 @@ function otp_verify(mysqli $conn, int $userId, string $entered, string $purpose 
             $up = $conn->prepare("UPDATE phone_codes SET used_at = NOW() WHERE code_id = ?");
             $up->bind_param("i", $row['code_id']);
             $up->execute();
-            // Either kind of code proves the phone is theirs.
-            $me = $conn->prepare("UPDATE users SET phone_verified_at = COALESCE(phone_verified_at, NOW()) WHERE user_id = ?");
+            // A code proves what it was sent to, and only that: an email code
+            // says nothing about the phone number.
+            $me = $conn->prepare(($row['channel'] ?? 'sms') === 'email'
+                ? "UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE user_id = ?"
+                : "UPDATE users SET phone_verified_at = COALESCE(phone_verified_at, NOW()) WHERE user_id = ?");
             $me->bind_param("i", $userId);
             $me->execute();
         }
@@ -273,7 +333,20 @@ function otp_verify(mysqli $conn, int $userId, string $entered, string $purpose 
         $conn->rollback();
         throw $e;
     }
-    return $verdict;
+    return $verdict + ['channel' => $row['channel'] ?? 'sms'];
+}
+
+// The email with a code: subject, and the body in Arabic then English (the
+// mail is read wherever, in whatever language the reader prefers).
+function otp_mail_subject(string $purpose): string {
+    return in_both_langs(fn() => $purpose === 'reset' ? __('Your Wagti password reset code') : __('Your Wagti code'), ' / ');
+}
+
+function otp_mail_text(string $purpose, string $code): string {
+    $vars = ['code' => $code, 'minutes' => OTP_TTL_MINUTES];
+    return in_both_langs(fn() => $purpose === 'reset'
+        ? __('Your Wagti password reset code is :code. It expires in :minutes minutes. If you did not ask for it, ignore this email and never share the code.', $vars)
+        : __('Your Wagti code is :code. It expires in :minutes minutes. Never share it with anyone.', $vars));
 }
 
 // Park a just-identified customer as "waiting for a code" and send one.

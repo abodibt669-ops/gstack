@@ -699,4 +699,16 @@ return [
 
     // --- Extras before migration 012 ---
     'Extras are not switched on yet on this server.' => 'الإضافات ما تفعّلت بعد على هذا الخادم.',
+
+    // --- Codes by email ---
+    'Resetting a password by email is not available yet. Please contact us to reset it.' => 'استعادة كلمة المرور بالإيميل غير متاحة حاليًا. تواصل معنا ونساعدك.',
+    'Enter the email you signed up with. If it has a Wagti account, we will email a 6-digit code to it.' => 'اكتب الإيميل اللي سجّلت فيه. إذا له حساب في وقتي، بنرسل له رمزًا من 6 أرقام.',
+    'If that email has a Wagti account, we emailed a 6-digit code to it. Check your email, and the spam folder if it is not there.' => 'إذا هذا الإيميل له حساب في وقتي، أرسلنا له رمزًا من 6 أرقام. شيّك على إيميلك، وعلى مجلد الرسائل غير المرغوبة إذا ما لقيته.',
+    'Your email is confirmed. Welcome to Wagti!' => 'تم تأكيد إيميلك. أهلًا بك في وقتي!',
+    'We emailed a 6-digit code to' => 'أرسلنا رمزًا من 6 أرقام إلى إيميلك',
+    'Check your email, and the spam folder if it is not there.' => 'شيّك على إيميلك، وعلى مجلد الرسائل غير المرغوبة إذا ما لقيته.',
+    'No email was sent. Your code is' => 'ما انرسل أي إيميل. رمزك هو',
+    'Your Wagti password reset code' => 'رمز استعادة كلمة المرور في وقتي',
+    'Your Wagti code' => 'رمزك في وقتي',
+    'Your Wagti password reset code is :code. It expires in :minutes minutes. If you did not ask for it, ignore this email and never share the code.' => 'رمز استعادة كلمة المرور في وقتي هو :code. ينتهي بعد :minutes دقائق. إذا ما طلبته، تجاهل هذا الإيميل ولا تعطي الرمز لأحد.',
 ];

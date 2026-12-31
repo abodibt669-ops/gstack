@@ -55,8 +55,9 @@ function code_screen_render(string $title, Html $intro, string $action, int $wai
         'wait'          => $wait,
         // Always there in test mode (hidden while there is no code), so a code
         // sent from the screen later can be filled in without a reload.
-        'sim_note'      => SMS_MODE === 'simulate'
-            ? view('partials/otp_sim_note.html', ['code' => $sim, 'hidden' => raw($sim === '' ? ' hidden' : '')])
+        'sim_note'      => CODES_SIMULATED
+            ? view('partials/otp_sim_note.html', ['code' => $sim, 'hidden' => raw($sim === '' ? ' hidden' : ''),
+                   'what' => CODE_CHANNEL === 'email' ? __('No email was sent. Your code is') : __('No text message was sent. Your code is')])
             : raw(''),
     ]);
     render_page($title, $content);

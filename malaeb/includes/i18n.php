@@ -118,7 +118,7 @@ function __(string $text, array $vars = []): string {
 // A text message goes to someone whose language the site does not know (it
 // only knows the language of whoever is on the page now), so it says the same
 // thing twice: Arabic first, then English. $say builds the text with __().
-function in_both_langs(callable $say): string {
+function in_both_langs(callable $say, string $sep = "\n"): string {
     $out = [];
     foreach (['ar', 'en'] as $l) {
         $GLOBALS['wagti_lang_override'] = $l;
@@ -128,7 +128,7 @@ function in_both_langs(callable $say): string {
             unset($GLOBALS['wagti_lang_override']);
         }
     }
-    return implode("\n", $out);
+    return implode($sep, $out);
 }
 
 function lang_switch_url(): string {

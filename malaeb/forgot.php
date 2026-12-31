@@ -18,7 +18,9 @@ if (isPost()) {
     if (!otp_enabled($conn)) {
         // No way to send a code (production without an SMS sender, or an old
         // database). Honest, and the same answer for every email.
-        $error = __('Resetting a password by text message is not available yet. Please contact us to reset it.');
+        $error = CODE_CHANNEL === 'email'
+            ? __('Resetting a password by email is not available yet. Please contact us to reset it.')
+            : __('Resetting a password by text message is not available yet. Please contact us to reset it.');
     } elseif (!valid_email($email)) {
         $error = __('Please enter a valid email address.');
     } else {
@@ -30,6 +32,9 @@ if (isPost()) {
 $content = view('forgot.html', [
     'alerts' => raw(take_flash()->html . ($error ? alert_error($error)->html : '')),
     'email'  => $email,
+    'intro'  => CODE_CHANNEL === 'email'
+        ? __('Enter the email you signed up with. If it has a Wagti account, we will email a 6-digit code to it.')
+        : __('Enter the email you signed up with. If it has a Wagti account, we will text a 6-digit code to the phone number on it.'),
     'csrf'   => csrf_field(),
 ]);
 render_page('Forgot your password?', $content);

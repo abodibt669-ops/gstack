@@ -61,7 +61,9 @@ code_screen_render(
     'Enter the code',
     // No number shown: showing the masked phone would tell anyone typing an
     // email whether it has an account.
-    raw(e(__('If that email has a Wagti account, we sent a 6-digit code by text message to the phone number on it.'))),
+    raw(e(CODE_CHANNEL === 'email'
+        ? __('If that email has a Wagti account, we emailed a 6-digit code to it. Check your email, and the spam folder if it is not there.')
+        : __('If that email has a Wagti account, we sent a 6-digit code by text message to the phone number on it.'))),
     'reset_code.php',
     reset_wait($st),
     '',
