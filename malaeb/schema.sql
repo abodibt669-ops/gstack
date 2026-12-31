@@ -32,8 +32,14 @@ CREATE TABLE IF NOT EXISTS users (
     -- an older value is ended on its next request (includes/auth.php), so a
     -- password reset signs out everyone else who was in the account.
     session_epoch INT UNSIGNED NOT NULL DEFAULT 0,
+    -- Invite a friend (migrations/028_referrals.sql): this user's invite code,
+    -- who invited them, and when that invite earned its credit.
+    ref_code      CHAR(8) NULL DEFAULT NULL,
+    referred_by   INT NULL DEFAULT NULL,
+    referral_done_at TIMESTAMP NULL DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_created_ip (created_ip, created_at)
+    INDEX idx_created_ip (created_ip, created_at),
+    UNIQUE INDEX uq_ref_code (ref_code)
 );
 
 CREATE TABLE IF NOT EXISTS courts (
@@ -43,6 +49,11 @@ CREATE TABLE IF NOT EXISTS courts (
     location       VARCHAR(150) NOT NULL,
     price_per_hour DECIMAL(8,2) NOT NULL,
     status         ENUM('available','maintenance') NOT NULL DEFAULT 'available',
+    -- Shown on the court's card and page (migrations/025_court_amenities.sql).
+    is_covered     TINYINT(1) NOT NULL DEFAULT 0,
+    has_ac         TINYINT(1) NOT NULL DEFAULT 0,
+    -- The owner's last-minute price is on (migrations/029_last_minute.sql).
+    last_minute    TINYINT(1) NOT NULL DEFAULT 0,
     -- Which owner lists this court. NULL means unclaimed (an admin-created
     -- court, or one whose owner account was removed).
     owner_id       INT NULL,
@@ -66,6 +77,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     start_time   TIME NOT NULL,
     end_time     TIME NOT NULL,
     total_price  DECIMAL(8,2) NOT NULL,
+    -- What the last-minute price took off (migrations/029_last_minute.sql).
+    last_minute_off DECIMAL(8,2) NOT NULL DEFAULT 0,
     status       ENUM('pending','confirmed','cancelled') NOT NULL DEFAULT 'pending',
 
     -- Two separate references, because they are two different things and the
@@ -85,13 +98,22 @@ CREATE TABLE IF NOT EXISTS bookings (
     -- Only group bookings set it (includes/groups.php): once the organiser has
     -- paid their share, the slot is held while the friends pay theirs.
     hold_until   DATETIME NULL DEFAULT NULL,
+    -- When the reminder before the time was sent (migrations/023_reminders.sql).
+    reminded_at  TIMESTAMP NULL DEFAULT NULL,
     -- The fixed weekly booking this week belongs to (booking_series), if any.
     series_id    INT NULL DEFAULT NULL,
+    -- A company's week, paid on its monthly invoice (migrations/026_companies.sql).
+    company_id   INT NULL DEFAULT NULL,
     -- The refund policy (includes/refunds.php): moves used (one is free), and
     -- when and why the booking was cancelled.
     moves_used    TINYINT UNSIGNED NOT NULL DEFAULT 0,
     cancelled_at  DATETIME NULL DEFAULT NULL,
     cancel_reason ENUM('customer','court','weather','fault','unfilled') NULL DEFAULT NULL,
+    -- A booking the owner added for a phone / WhatsApp / walk-in customer
+    -- (payment_id 'outside', migrations/021_manual_bookings.sql).
+    guest_name   VARCHAR(80) NULL DEFAULT NULL,
+    guest_phone  VARCHAR(20) NULL DEFAULT NULL,
+    came_by      ENUM('phone','whatsapp','door') NULL DEFAULT NULL,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id)  REFERENCES users(user_id)  ON DELETE CASCADE,
     FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
@@ -103,6 +125,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     -- "My bookings" sorts by date for one user.
     INDEX idx_user_date (user_id, booking_date),
     INDEX idx_series (series_id),
+    INDEX idx_booking_company (company_id, booking_date),
 
     -- A booking that ends before it starts should not be storable at all, no
     -- matter which page (or which future script) writes it.
@@ -243,6 +266,7 @@ CREATE TABLE IF NOT EXISTS court_prices (
 CREATE TABLE IF NOT EXISTS booking_series (
     series_id   INT AUTO_INCREMENT PRIMARY KEY,
     user_id     INT NOT NULL,
+    company_id  INT NULL DEFAULT NULL,
     court_id    INT NOT NULL,
     start_time  TIME NOT NULL,
     end_time    TIME NOT NULL,
@@ -265,6 +289,8 @@ CREATE TABLE IF NOT EXISTS player_profiles (
     -- One of the districts in config/districts.php, used for "nearby".
     district        VARCHAR(60) NULL DEFAULT NULL,
     open_to_invites TINYINT(1) NOT NULL DEFAULT 1,
+    -- A text about last-minute prices nearby (migrations/029_last_minute.sql).
+    deal_alerts     TINYINT(1) NOT NULL DEFAULT 0,
     -- The fuller card (migrations/014_player_card_details.sql): all optional,
     -- each shown to other players only if show_* says so.
     photo           CHAR(36) NULL DEFAULT NULL,
@@ -426,7 +452,12 @@ CREATE TABLE IF NOT EXISTS refunds (
 CREATE TABLE IF NOT EXISTS booking_credits (
     credit_id         INT AUTO_INCREMENT PRIMARY KEY,
     user_id           INT NOT NULL,
+    -- 'court': percent off, the court cancelled. 'referral': a fixed amount,
+    -- a friend's first game (migrations/028_referrals.sql); paid_by carries it.
+    kind              ENUM('court','referral') NOT NULL DEFAULT 'court',
     percent           TINYINT UNSIGNED NOT NULL,
+    amount_halalas    INT UNSIGNED NOT NULL DEFAULT 0,
+    paid_by           ENUM('wagti','owner') NULL DEFAULT NULL,
     source_booking_id INT NOT NULL DEFAULT 0,
     applied_kind      ENUM('booking','series','share') NULL DEFAULT NULL,
     applied_id        INT NULL DEFAULT NULL,
@@ -667,6 +698,128 @@ CREATE TABLE IF NOT EXISTS court_hours (
     CONSTRAINT fk_hours_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
     CONSTRAINT chk_hours_day CHECK (weekday BETWEEN 0 AND 6),
     CONSTRAINT chk_hours_times CHECK (is_closed = 1 OR (closes_at > opens_at AND closes_at <= ADDTIME(opens_at, '24:00:00')))
+);
+
+-- Hours for a run of dates that replace the weekly hours on those dates:
+-- Ramadan evenings, Eid days, a national holiday. Same time rules as
+-- court_hours: closes_at past 24:00 after midnight, at most a day after
+-- opening; the hours after midnight belong to the date it opened. A day off
+-- is is_closed = 1. One court's periods never overlap.
+CREATE TABLE IF NOT EXISTS court_special_hours (
+    special_id  INT AUTO_INCREMENT PRIMARY KEY,
+    court_id    INT NOT NULL,
+    kind        ENUM('ramadan', 'eid_fitr', 'eid_adha', 'national', 'other') NOT NULL DEFAULT 'other',
+    from_date   DATE NOT NULL,
+    to_date     DATE NOT NULL,
+    is_closed   TINYINT(1) NOT NULL DEFAULT 0,
+    opens_at    TIME NOT NULL DEFAULT '00:00:00',
+    closes_at   TIME NOT NULL DEFAULT '24:00:00',
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_special_court (court_id, to_date),
+    CONSTRAINT fk_special_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
+    CONSTRAINT chk_special_dates CHECK (to_date >= from_date),
+    CONSTRAINT chk_special_times CHECK (is_closed = 1 OR (closes_at > opens_at AND closes_at <= ADDTIME(opens_at, '24:00:00')))
+);
+
+-- A dust storm the owner (for their courts) or an admin (court_id NULL: every
+-- court) marked for a time on one date. Bookings in it can be moved for free,
+-- without using the usual free move and after its deadline, while the time
+-- has not started. Same time rules as a booking (end_time past 24:00 after
+-- midnight). Removing a storm sets removed_at; what was moved stays moved.
+CREATE TABLE IF NOT EXISTS dust_storms (
+    storm_id    INT AUTO_INCREMENT PRIMARY KEY,
+    court_id    INT NULL,
+    storm_date  DATE NOT NULL,
+    start_time  TIME NOT NULL,
+    end_time    TIME NOT NULL,
+    created_by  INT NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    removed_at  TIMESTAMP NULL DEFAULT NULL,
+    INDEX idx_storm_date (storm_date, court_id),
+    CONSTRAINT fk_storm_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE,
+    CONSTRAINT fk_storm_user FOREIGN KEY (created_by) REFERENCES users(user_id) ON DELETE SET NULL,
+    CONSTRAINT chk_storm_times CHECK (end_time > start_time AND end_time <= '48:00:00')
+);
+
+-- A company account: one Wagti user manages it. The admin approves it before
+-- it can book; a rejected or suspended company can't book.
+CREATE TABLE IF NOT EXISTS companies (
+    company_id    INT AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT NOT NULL UNIQUE,
+    name          VARCHAR(120) NOT NULL,
+    cr_number     CHAR(10) NOT NULL,
+    contact_phone VARCHAR(20) NOT NULL,
+    status        ENUM('pending', 'approved', 'rejected', 'suspended') NOT NULL DEFAULT 'pending',
+    reviewed_by   INT NULL,
+    reviewed_at   TIMESTAMP NULL DEFAULT NULL,
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_company_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_company_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL
+);
+
+-- One invoice a month per company, for that month's weeks (made on the 1st
+-- of the next month), paid at a normal checkout.
+CREATE TABLE IF NOT EXISTS company_invoices (
+    invoice_id   INT AUTO_INCREMENT PRIMARY KEY,
+    company_id   INT NOT NULL,
+    month        CHAR(7) NOT NULL,                       -- 'YYYY-MM'
+    weeks        INT NOT NULL,
+    amount       DECIMAL(10,2) NOT NULL,                 -- the weeks' prices
+    discount     DECIMAL(10,2) NOT NULL DEFAULT 0,       -- COMPANY_DISCOUNT_PERCENT of it
+    status       ENUM('unpaid', 'paid') NOT NULL DEFAULT 'unpaid',
+    due_date     DATE NOT NULL,
+    invoice_ref  VARCHAR(64) NULL,
+    payment_id   VARCHAR(64) NULL,
+    issued_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    paid_at      TIMESTAMP NULL DEFAULT NULL,
+    UNIQUE KEY uq_invoice_month (company_id, month),
+    CONSTRAINT fk_invoice_company FOREIGN KEY (company_id) REFERENCES companies(company_id) ON DELETE CASCADE,
+    CONSTRAINT chk_invoice_amount CHECK (amount >= 0 AND discount >= 0 AND discount <= amount)
+);
+
+-- A coach: a Wagti user the admin approved. Players book the court and the
+-- coach together; the coach's fee per hour is added to the booking's price.
+CREATE TABLE IF NOT EXISTS coaches (
+    coach_id     INT AUTO_INCREMENT PRIMARY KEY,
+    user_id      INT NOT NULL UNIQUE,
+    sports       SET('Football', 'Padel', 'Basketball', 'Volleyball', 'Tennis') NOT NULL,
+    fee_per_hour DECIMAL(8,2) NOT NULL,
+    district     VARCHAR(60) NULL,
+    bio          VARCHAR(200) NOT NULL DEFAULT '',
+    status       ENUM('pending', 'approved', 'rejected', 'paused') NOT NULL DEFAULT 'pending',
+    reviewed_by  INT NULL,
+    reviewed_at  TIMESTAMP NULL DEFAULT NULL,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_coach_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_coach_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(user_id) ON DELETE SET NULL,
+    CONSTRAINT chk_coach_fee CHECK (fee_per_hour >= 0)
+);
+
+-- The coach booked with a booking, and the fee for it (part of the
+-- booking's total_price, which is what the customer pays; the court's
+-- earnings leave it out).
+CREATE TABLE IF NOT EXISTS booking_coaches (
+    booking_id INT PRIMARY KEY,
+    coach_id   INT NOT NULL,
+    fee        DECIMAL(8,2) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_bc_coach (coach_id),
+    CONSTRAINT fk_bc_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE,
+    CONSTRAINT fk_bc_coach FOREIGN KEY (coach_id) REFERENCES coaches(coach_id) ON DELETE CASCADE
+);
+
+-- The alerts sent, so a player hears about one hour once, and at most
+-- LAST_MINUTE_ALERTS_PER_DAY times a day.
+CREATE TABLE IF NOT EXISTS last_minute_alerts (
+    alert_id   INT AUTO_INCREMENT PRIMARY KEY,
+    user_id    INT NOT NULL,
+    court_id   INT NOT NULL,
+    slot_at    DATETIME NOT NULL,
+    sent_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_lm_once (user_id, court_id, slot_at),
+    INDEX idx_lm_user_day (user_id, sent_at),
+    CONSTRAINT fk_lm_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    CONSTRAINT fk_lm_court FOREIGN KEY (court_id) REFERENCES courts(court_id) ON DELETE CASCADE
 );
 
 -- A monthly tournament's entry is one of the player's Wagti teams (teams is made above).
