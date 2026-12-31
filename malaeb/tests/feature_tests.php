@@ -138,22 +138,21 @@ check('booked in 2 of 8 weeks (25%) is not "usually empty"; the half hour after 
 check('hours read as 12 or 7.5', ['12', '7.5'], [numbers_h(12.0), numbers_h(7.5)]);
 
 // ---------------------------------------------------------------
-echo "\nThe player card: overall number, age, photo (includes/players.php, includes/photos.php)\n";
+echo "\nThe player card: six skills, overall number, photo (includes/players.php, includes/photos.php)\n";
 // ---------------------------------------------------------------
 require_once __DIR__ . '/../includes/photos.php';
-check('a new player has no number until 3 people have rated them', [null, null], [card_overall(4.8, 2, 30), card_overall(null, 0, 0)]);
-check('the number comes from ratings and matches: 5 stars and 45 matches is 99, 4 stars and 10 matches 74', [99, 74, 99],
-    [card_overall(5.0, 3, 45), card_overall(4.0, 5, 10), card_overall(5.0, 9, 400)]);
-check('age in whole years, the day before and on the birthday', [19, 20],
-    [card_age('2007-01-10', new DateTimeImmutable('2027-01-09')), card_age('2007-01-10', new DateTimeImmutable('2027-01-10'))]);
-check('a birth date must be real and give an age from 8 to 90', ['2001-05-02', null, null, null],
-    [card_birth_date('2001-05-02', $at('2027-01-01'))[0], card_birth_date('2001-02-30', $at('2027-01-01'))[0],
-     card_birth_date('2022-01-01', $at('2027-01-01'))[0], card_birth_date('1900-01-01', $at('2027-01-01'))[0]]);
-check('no birth date is fine (it is optional)', [null, ''], card_birth_date('', $at('2027-01-01')));
+check('a skill number is its average score on a 1-99 scale', [99, 79, 59, 20, 69], [skill_value(5), skill_value(4), skill_value(3), skill_value(1), skill_value(3.5)]);
+check('the overall number is the average of the six skills', 80, card_overall(['pace' => 90, 'shooting' => 85, 'passing' => 80, 'dribbling' => 78, 'defending' => 70, 'physical' => 77], 3));
+check('a new player has no number until 3 people have rated them in that sport', [null, null],
+    [card_overall(['pace' => 99, 'shooting' => 99], 2), card_overall([], 5)]);
+check('six skills for every sport, football as pace, shooting, passing, dribbling, defending, physical',
+    [true, ['pace', 'shooting', 'passing', 'dribbling', 'defending', 'physical']],
+    [array_keys(PLAYER_SKILLS) === SPORTS && count(array_filter(PLAYER_SKILLS, fn($x) => count($x) === 6)) === 5, array_keys(PLAYER_SKILLS['Football'])]);
+check('the card keeps no age', [false, false], [function_exists('card_age'), defined('CARD_AGE_MIN')]);
 check('the line about me: one line, no hidden direction marks, at most 120 characters', ['Weekend games, goal too', 120, null],
     [card_bio("  Weekend games,\n goal\u{202E} too  "), mb_strlen(card_bio(str_repeat('a', 300))), card_bio("  \n ")]);
-check('others see the photo and age only if the player chose to; the player always does', [false, true, true],
-    [card_visible(['show_photo' => 0], 'photo', false), card_visible(['show_photo' => 0], 'photo', true), card_visible(['show_age' => 1], 'age', false)]);
+check('others see the photo only if the player chose to; the player always does', [false, true, true],
+    [card_visible(['show_photo' => 0], 'photo', false), card_visible(['show_photo' => 0], 'photo', true), card_visible(['show_bio' => 1], 'bio', false)]);
 
 $tmp = sys_get_temp_dir() . '/wagti_photo_test_' . getmypid();
 $img = imagecreatetruecolor(900, 600); imagefill($img, 0, 0, imagecolorallocate($img, 200, 30, 30));

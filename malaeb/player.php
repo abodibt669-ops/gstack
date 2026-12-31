@@ -20,16 +20,15 @@ if (isPost() && $own) {
     $district = array_key_exists($district, DISTRICTS) ? $district : null;
     $open = !empty($_POST['open_to_invites']) ? 1 : 0;
 
-    // The fuller card: photo, birth date, strong side, a line about yourself,
-    // and which of them other players see.
+    // The fuller card: photo, strong side, a line about yourself, and which of
+    // them other players see. (No age: the card never asks for it.)
     $old = player_card($conn, $me);
     $photo = $old['photo'] ?? null; $newPhoto = null;
-    $birth = null; $side = null; $bio = null;
+    $side = null; $bio = null;
     if ($details) {
         [$newPhoto, $error] = photo_from_upload($_FILES['photo'] ?? null);
         if ($newPhoto) $photo = $newPhoto;
         elseif (!empty($_POST['remove_photo'])) $photo = null;
-        if ($error === '') [$birth, $error] = card_birth_date(input($_POST, 'birth_date'), new DateTimeImmutable('today'));
         $side = isset(PLAYER_SIDES[input($_POST, 'preferred_side')]) ? input($_POST, 'preferred_side') : null;
         $bio  = card_bio(input($_POST, 'bio'));
     }
@@ -42,10 +41,10 @@ if (isPost() && $own) {
             $p->bind_param("isi", $me, $district, $open);
             $p->execute();
             if ($details) {
-                $show = array_map(fn($k) => !empty($_POST['show_' . $k]) ? 1 : 0, ['photo' => 'photo', 'age' => 'age', 'side' => 'side', 'bio' => 'bio']);
-                $u = $conn->prepare("UPDATE player_profiles SET photo = ?, birth_date = ?, preferred_side = ?, bio = ?,
-                                            show_photo = ?, show_age = ?, show_side = ?, show_bio = ? WHERE user_id = ?");
-                $u->bind_param("ssssiiiii", $photo, $birth, $side, $bio, $show['photo'], $show['age'], $show['side'], $show['bio'], $me);
+                $show = array_map(fn($k) => !empty($_POST['show_' . $k]) ? 1 : 0, ['photo' => 'photo', 'side' => 'side', 'bio' => 'bio']);
+                $u = $conn->prepare("UPDATE player_profiles SET photo = ?, preferred_side = ?, bio = ?,
+                                            show_photo = ?, show_side = ?, show_bio = ? WHERE user_id = ?");
+                $u->bind_param("sssiiii", $photo, $side, $bio, $show['photo'], $show['side'], $show['bio'], $me);
                 $u->execute();
             }
             $d = $conn->prepare("DELETE FROM player_sports WHERE user_id = ?");
@@ -85,44 +84,56 @@ if (!$card) {
 }
 
 // ---- the card ----------------------------------------------------------
-$main = $card['sports'][0] ?? null;          // the first sport picked leads the card
+// The lead sport: its overall number, the player's position in it and six
+// skill numbers, all from the people who played with them. Until enough of
+// them have rated the player there, "New player" and no numbers.
+$sp    = $card['main_sport'];
+$sk    = $sp ? ($card['skills'][$sp] ?? ['raters' => 0, 'values' => [], 'overall' => null]) : ['raters' => 0, 'values' => [], 'overall' => null];
+$pos   = $sp ? (array_column($card['sports'], 'position', 'sport')[$sp] ?? null) : null;
+$private = fn(string $what) => $own && (int)$card['show_' . $what] !== 1 ? ' pc-private' : '';
+$skills = '';
+foreach ($sp ? PLAYER_SKILLS[$sp] : [] as $k => $label) {
+    $v = $sk['values'][$k] ?? null;
+    $skills .= '<div class="pc-skill"><dt>' . e(__($label)) . '</dt><dd>' . ($v !== null ? (int)$v : '–') . '</dd></div>';
+}
+$newNote = $sk['overall'] === null
+    ? '<p class="pc-new-note">' . e($sp ? __('New player: the numbers show once :count people who played with them have rated them.', ['count' => RATING_MIN_SHOWN])
+                                       : __('No sports on this card yet.')) . '</p>'
+    : '';
+// Other sports, each with its own overall (or "New").
 $sports = '';
 foreach ($card['sports'] as $s) {
+    $o = $card['skills'][$s['sport']]['overall'] ?? null;
     $sports .= '<li data-sport="' . e($s['sport']) . '"><strong>' . e(__($s['sport'])) . '</strong> '
-             . e(position_label($s['sport'], $s['position'])) . ' · ' . e(__(PLAYER_LEVELS[$s['level']])) . '</li>';
+             . e(position_label($s['sport'], $s['position'])) . ' · ' . e(__(PLAYER_LEVELS[$s['level']]))
+             . ' · <b>' . ($o !== null ? (int)$o : e(__('New'))) . '</b></li>';
 }
-// Small numbers under the name: always matches, rating and points; age and
-// strong side only where the player shows them (or it is their own card).
-$private = fn(string $what) => $own && (int)$card['show_' . $what] !== 1 ? ' pc-private' : '';
-$stat = fn(string $value, string $label, string $cls = '') => '<div class="pc-stat' . $cls . '"><dt>' . e($label) . '</dt><dd>' . $value . '</dd></div>';
-$stats = $stat(e((string)$card['matches']), __('Matches'))
-       . $stat($card['rating'] !== null ? e(number_format($card['rating'], 1)) : '–', __('Rating'))
-       . $stat(e((string)$card['points']), __('Points'));
-if ($card['age'] !== null && card_visible($card, 'age', $own)) $stats .= $stat(e((string)$card['age']), __('Age'), $private('age'));
-if ($card['preferred_side'] && card_visible($card, 'side', $own)) $stats .= $stat(e(__(PLAYER_SIDES[$card['preferred_side']])), __('Foot / hand'), $private('side'));
-$stats .= $stat(e((string)$card['raters']), __('Ratings'));
-
+$meta = [e(__(':count matches', ['count' => $card['matches']])), e(__(':points points', ['points' => $card['points']]))];
+if ($card['preferred_side'] && card_visible($card, 'side', $own)) {
+    $meta[] = '<span class="' . trim($private('side')) . '">' . e(__('Stronger side: :side', ['side' => __(PLAYER_SIDES[$card['preferred_side']])])) . '</span>';
+}
 $photo = $card['photo'] && card_visible($card, 'photo', $own)
     ? '<img class="pc-photo' . $private('photo') . '" src="player_photo.php?id=' . (int)$card['user_id'] . '&amp;v=' . e(substr($card['photo'], 0, 8))
       . '" alt="' . e(__('Photo of :name', ['name' => $card['first_name']])) . '" width="' . PHOTO_SIZE . '" height="' . PHOTO_SIZE . '">'
     : '<span class="pc-photo pc-initial" aria-hidden="true">' . e(mb_substr($card['first_name'], 0, 1)) . '</span>';
 
 $view = view('partials/player_card.html', [
-    'overall'  => raw($card['overall'] !== null
-        ? '<span class="pc-ovr-num">' . (int)$card['overall'] . '</span>'
+    'overall'  => raw($sk['overall'] !== null
+        ? '<span class="pc-ovr-num">' . (int)$sk['overall'] . '</span>'
         : '<span class="pc-ovr-new">' . e(__('New')) . '</span>'),
-    'overall_note' => $card['overall'] !== null
-        ? __('Overall :n, from :count ratings and :matches matches', ['n' => $card['overall'], 'count' => $card['raters'], 'matches' => $card['matches']])
-        : __('New player: the number shows once :count people have rated them', ['count' => RATING_MIN_SHOWN]),
-    'position' => $main ? __(PLAYER_POSITION_SHORT[$main['position']] ?? '') : '',
-    'sport'    => $main ? __($main['sport']) : '',
-    'sport_key'=> $main['sport'] ?? '',
+    'overall_note' => $sk['overall'] !== null
+        ? __('Overall :n in :sport, from :count players who rated them', ['n' => $sk['overall'], 'sport' => __($sp), 'count' => $sk['raters']])
+        : __('New player'),
+    'position' => $pos ? __(PLAYER_POSITION_SHORT[$pos] ?? '') : '',
+    'sport'    => $sp ? __($sp) : '',
+    'sport_key'=> $sp ?? '',
     'photo'    => raw($photo),
     'name'     => $card['first_name'],
-    'district' => $card['district'] ? __($card['district']) : __('District not set'),
-    'open'     => $card['open_to_invites'] ? __('Open to invites') : __('Not taking invites'),
-    'stats'    => raw($stats),
-    'sports'   => raw($sports ?: '<li class="pc-none">' . e(__('No sports on this card yet.')) . '</li>'),
+    'district' => ($card['district'] ? __($card['district']) : __('District not set')) . ' · ' . ($card['open_to_invites'] ? __('Open to invites') : __('Not taking invites')),
+    'skills'   => raw($skills),
+    'new_note' => raw($newNote),
+    'meta'     => raw(implode(' · ', $meta)),
+    'sports'   => raw($sports),
     'bio'      => raw($card['bio'] && card_visible($card, 'bio', $own) ? '<p class="pc-bio' . $private('bio') . '"><bdi>' . e($card['bio']) . '</bdi></p>' : ''),
 ]);
 
@@ -162,15 +173,12 @@ if ($own) {
         'has_photo'  => raw($card['photo'] ? '' : ' hidden'),
         'photo_hint' => __('JPEG, PNG or WebP, up to :mb MB. It is cropped square and its location data is removed.', ['mb' => round(PHOTO_MAX_BYTES / 1048576, 1)]),
         'max_bytes'  => PHOTO_MAX_BYTES,
-        'birth_date' => $card['birth_date'] ?? '',
-        'birth_max'  => (new DateTimeImmutable('today'))->modify('-' . CARD_AGE_MIN . ' years')->format('Y-m-d'),
-        'birth_min'  => (new DateTimeImmutable('today'))->modify('-' . CARD_AGE_MAX . ' years')->format('Y-m-d'),
         'sides'      => raw($sides),
         'bio'        => $card['bio'] ?? '',
         'bio_max'    => CARD_BIO_MAX,
-        'show_photo' => $checked('photo'), 'show_age' => $checked('age'), 'show_side' => $checked('side'), 'show_bio' => $checked('bio'),
+        'show_photo' => $checked('photo'), 'show_side' => $checked('side'), 'show_bio' => $checked('bio'),
         // Folded away until used, so the page stays short; open once something is filled in or after an error.
-        'open'       => raw($card['photo'] || $card['birth_date'] || $card['preferred_side'] || $card['bio'] || $error !== '' ? ' open' : ''),
+        'open'       => raw($card['photo'] || $card['preferred_side'] || $card['bio'] || $error !== '' ? ' open' : ''),
     ])->html : '';
     $form = view('partials/player_form.html', [
         'csrf' => csrf_field(), 'rows' => raw($rows), 'picks' => raw($picks), 'districts' => raw($districts), 'about' => raw($about),
@@ -185,5 +193,5 @@ render_page($own ? 'My player card' : 'Player card', view('player.html', [
     'title'  => $own ? __('My player card') : __('Player card'),
     'card'   => $view,
     'form'   => raw($form),
-    'others' => $own ? __('Other players see your first name, district, sports, positions and levels, whether you take invites, your rating once :count people have rated you, your matches and your points, and the photo, age, foot or hand and line about you only if you tick them. Never your surname, birth date, phone or email. Parts marked with a dashed line are hidden from others.', ['count' => RATING_MIN_SHOWN]) : '',
+    'others' => $own ? __('Other players see your first name, district, sports, positions and levels, whether you take invites, your overall and skill numbers once :count people who played with you have rated you, your matches and your points, and the photo, foot or hand and line about you only if you tick them. Never your surname, phone or email, or who gave which score. Parts marked with a dashed line are hidden from others.', ['count' => RATING_MIN_SHOWN]) : '',
 ]));

@@ -12,15 +12,17 @@
 //
 //  What other players can see on a card, and nothing else: first name,
 //  district, sports with position and level, open to invites or not, the
-//  overall number and average rating (once enough people rated) and how many
-//  rated, matches played, points; and only if the player chose to show each:
-//  their photo, age, preferred foot or hand, and a line about themselves.
-//  Never: surname, birth date, phone, email, or who gave which rating.
+//  overall number and six skill numbers (once enough people rated) and how
+//  many rated, matches played, points; and only if the player chose to show
+//  each: their photo, preferred foot or hand, and a line about themselves.
+//  Never: surname, age, phone, email, or who gave which score.
 //
-//  The card's numbers come from Wagti, never from what the player types: the
-//  overall number from other players' ratings and matches played
-//  (card_overall()); until RATING_MIN_SHOWN people have rated, the card says
-//  "New player" instead of a number.
+//  The card's numbers come from the people who played with the player, never
+//  from what the player types: after a match they rate each other on six
+//  skills of that sport (PLAYER_SKILLS, 1-5 each, rate.php). A skill number is
+//  that skill's average on a 1-99 scale; the overall number is the average of
+//  the six. Until RATING_MIN_SHOWN people have rated the player in a sport,
+//  the card says "New player" for it, with no numbers.
 //
 //  Off until migrations/008_player_cards.sql has run.
 // ============================================================
@@ -48,6 +50,14 @@ const PLAYER_POSITION_SHORT = [
     'singles' => 'SGL', 'doubles' => 'DBL',
 ];
 const PLAYER_SIDES = ['right' => 'Right', 'left' => 'Left', 'both' => 'Both'];
+// Six skills per sport, rated after each match by the people who played.
+const PLAYER_SKILLS = [
+    'Football'   => ['pace' => 'Pace', 'shooting' => 'Shooting', 'passing' => 'Passing', 'dribbling' => 'Dribbling', 'defending' => 'Defending', 'physical' => 'Physical'],
+    'Padel'      => ['serve' => 'Serve', 'volley' => 'Volley', 'smash' => 'Smash', 'wall' => 'Wall play', 'positioning' => 'Positioning', 'stamina' => 'Stamina'],
+    'Basketball' => ['scoring' => 'Scoring', 'passing' => 'Passing', 'dribbling' => 'Dribbling', 'defending' => 'Defending', 'rebounding' => 'Rebounding', 'athleticism' => 'Athleticism'],
+    'Volleyball' => ['serve' => 'Serve', 'reception' => 'Reception', 'setting' => 'Setting', 'attack' => 'Attack', 'block' => 'Block', 'defending' => 'Defending'],
+    'Tennis'     => ['serve' => 'Serve', 'forehand' => 'Forehand', 'backhand' => 'Backhand', 'volley' => 'Volley', 'movement' => 'Movement', 'consistency' => 'Consistency'],
+];
 
 function players_ready(mysqli $conn): bool {
     return schema_ready($conn, '008_player_cards.sql', ['player_profiles', 'player_sports', 'player_ratings', 'player_points', 'group_shares.discount_halalas']);
@@ -182,9 +192,24 @@ function player_card(mysqli $conn, int $userId): ?array {
     $m->execute();
     $card['matches'] = (int)$m->get_result()->fetch_assoc()['n'];
     $card['points'] = points_balance($conn, $userId);
-    $card['overall'] = card_overall($card['rating'] !== null ? (float)$rt['avg'] : null, $card['raters'], $card['matches']);   // the exact average, not the rounded one
-    $card['age'] = $card['birth_date'] ? card_age($card['birth_date'], new DateTimeImmutable('today')) : null;
+    // Skills per sport: the sports on the card, and any it was rated in.
+    $card['skills'] = [];
+    foreach (array_unique(array_merge(array_column($card['sports'], 'sport'), player_rated_sports($conn, $userId))) as $sp) {
+        $sk = player_skills($conn, $userId, $sp);
+        $sk['overall'] = card_overall($sk['values'], $sk['raters']);
+        $card['skills'][$sp] = $sk;
+    }
+    // The card leads with the first sport picked, or else the one most rated.
+    $card['main_sport'] = $card['sports'][0]['sport'] ?? (array_key_first($card['skills']) ?: null);
     return $card;
+}
+
+function player_rated_sports(mysqli $conn, int $userId): array {
+    if (!skills_ready($conn)) return [];
+    $s = $conn->prepare("SELECT sport FROM player_skill_ratings WHERE rated_id = ? GROUP BY sport ORDER BY COUNT(DISTINCT rater_id) DESC");
+    $s->bind_param("i", $userId);
+    $s->execute();
+    return array_column($s->get_result()->fetch_all(MYSQLI_ASSOC), 'sport');
 }
 
 // ---------------------------------------------------------------
@@ -199,36 +224,48 @@ function card_details_ready(mysqli $conn): bool {
 function card_details_cols(): string {
     global $conn;
     return ($conn instanceof mysqli && card_details_ready($conn))
-        ? 'p.photo, p.birth_date, p.preferred_side, p.bio, COALESCE(p.show_photo, 0) AS show_photo, COALESCE(p.show_age, 0) AS show_age,
+        ? 'p.photo, p.preferred_side, p.bio, COALESCE(p.show_photo, 0) AS show_photo,
            COALESCE(p.show_side, 1) AS show_side, COALESCE(p.show_bio, 1) AS show_bio'
-        : 'NULL AS photo, NULL AS birth_date, NULL AS preferred_side, NULL AS bio, 0 AS show_photo, 0 AS show_age, 0 AS show_side, 0 AS show_bio';
+        : 'NULL AS photo, NULL AS preferred_side, NULL AS bio, 0 AS show_photo, 0 AS show_side, 0 AS show_bio';
 }
 
-// The big number: 1-99 from other players' ratings (most of it) and matches
-// played (up to 9 more), or null for a new player (fewer than
-// RATING_MIN_SHOWN ratings). 5 stars and 45 matches is 99.
-function card_overall(?float $avg, int $raters, int $matches): ?int {
-    if ($avg === null || $raters < RATING_MIN_SHOWN) return null;
-    return max(1, min(99, (int)round($avg / 5 * 90 + min($matches, 45) / 5)));
+// A skill's number on the card: its average score (1-5) on a 1-99 scale
+// (5 is 99, 4 is 79, 3 is 59, 1 is 20).
+function skill_value(float $avg): int {
+    return max(1, min(99, (int)round($avg / 5 * 99)));
 }
 
-// Whole years old on $today, from a Y-m-d birth date.
-function card_age(string $birth, DateTimeImmutable $today): ?int {
-    $b = DateTimeImmutable::createFromFormat('!Y-m-d', $birth);
-    return $b ? (int)$b->diff($today)->y : null;
+// The overall number: the average of the six skill numbers, or null for a
+// new player (fewer than RATING_MIN_SHOWN people rated them in that sport).
+function card_overall(array $values, int $raters): ?int {
+    if ($raters < RATING_MIN_SHOWN || count($values) === 0) return null;
+    return (int)round(array_sum($values) / count($values));
 }
 
-// A birth date the card accepts: a real date giving an age in range. Returns
-// [Y-m-d or null, error or ''].
-function card_birth_date(string $raw, DateTimeImmutable $today): array {
-    if ($raw === '') return [null, ''];
-    $b = DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
-    if (!$b || $b->format('Y-m-d') !== $raw) return [null, __('Please choose a valid date.')];
-    $age = card_age($raw, $today);
-    if ($age < CARD_AGE_MIN || $age > CARD_AGE_MAX) {
-        return [null, __('Your age on the card must be between :min and :max.', ['min' => CARD_AGE_MIN, 'max' => CARD_AGE_MAX])];
+function skills_ready(mysqli $conn): bool {
+    return schema_ready($conn, '015_player_skills.sql', ['player_skill_ratings']);
+}
+
+// One player's skills in one sport: ['raters' => n, 'values' => [skill => 1-99]]
+// ('values' empty for a new player).
+function player_skills(mysqli $conn, int $userId, string $sport): array {
+    if (!isset(PLAYER_SKILLS[$sport]) || !skills_ready($conn)) return ['raters' => 0, 'values' => []];
+    $s = $conn->prepare("SELECT skill, AVG(score) AS avg, COUNT(DISTINCT rater_id) AS n FROM player_skill_ratings
+                         WHERE rated_id = ? AND sport = ? GROUP BY skill");
+    $s->bind_param("is", $userId, $sport);
+    $s->execute();
+    $rows = array_column($s->get_result()->fetch_all(MYSQLI_ASSOC), null, 'skill');
+    $r = $conn->prepare("SELECT COUNT(DISTINCT rater_id) AS n FROM player_skill_ratings WHERE rated_id = ? AND sport = ?");
+    $r->bind_param("is", $userId, $sport);
+    $r->execute();
+    $raters = (int)$r->get_result()->fetch_assoc()['n'];
+    $values = [];
+    if ($raters >= RATING_MIN_SHOWN) {
+        foreach (PLAYER_SKILLS[$sport] as $k => $label) {
+            if (isset($rows[$k])) $values[$k] = skill_value((float)$rows[$k]['avg']);
+        }
     }
-    return [$raw, ''];
+    return ['raters' => $raters, 'values' => $values];
 }
 
 // The line about yourself: one line, no control characters, at most CARD_BIO_MAX.

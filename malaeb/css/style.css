@@ -605,7 +605,7 @@ body:has(.opening) .site-header{position:fixed;inset-inline:0;top:0;width:100%}
 .player-sport-fields span{flex:1;min-width:0}
 .player-sport-fields select{margin-bottom:0}
 /* ---------- the player card (player.php): an original Wagti card ---------- */
-.pc{--c:var(--volt);position:relative;width:min(340px,100%);margin:0 auto;padding:18px 18px 20px;color:var(--chalk);text-align:center;
+.pc{--c:var(--volt);position:relative;width:min(360px,100%);margin:0 auto;padding:18px 18px 20px;color:var(--chalk);text-align:center;
   clip-path:polygon(0 0,calc(100% - 30px) 0,100% 30px,100% 100%,30px 100%,0 calc(100% - 30px));
   background:
     radial-gradient(circle at 50% 30%,transparent 86px,rgba(216,251,79,.16) 87px 89px,transparent 90px),
@@ -614,20 +614,23 @@ body:has(.opening) .site-header{position:fixed;inset-inline:0;top:0;width:100%}
   box-shadow:inset 0 0 0 2px rgba(216,251,79,.28)}
 .pc[data-sport=Football]{--c:var(--football)}.pc[data-sport=Padel]{--c:var(--padel)}.pc[data-sport=Basketball]{--c:var(--basket)}.pc[data-sport=Volleyball]{--c:var(--volley)}.pc[data-sport=Tennis]{--c:var(--tennis)}
 .pc::after{content:"";position:absolute;inset-inline-end:0;top:0;width:30px;height:30px;background:var(--volt);clip-path:polygon(0 0,100% 100%,0 100%)}
-.pc-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:8px}
+.pc-top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,.35fr);align-items:start;gap:8px}
 .pc-ovr{display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:4px}
 .pc-ovr-num{font-family:'Anton',Impact,sans-serif;font-size:62px;line-height:.9;color:var(--volt)}
 .pc-ovr-new{font-family:'Anton',Impact,sans-serif;font-size:26px;line-height:1;color:var(--volt);text-transform:uppercase;border:2px solid var(--volt);border-radius:8px;padding:4px 6px}
 .pc-pos{font-family:'Anton',Impact,sans-serif;font-size:22px;line-height:1.1;letter-spacing:.02em}
 .pc-sport{font-size:11px;font-weight:800;text-transform:uppercase;color:var(--c);letter-spacing:.04em}
-.pc-photo{grid-column:2;width:150px;height:150px;border-radius:22px;object-fit:cover;border:3px solid var(--c);background:rgba(241,243,236,.06);display:block}
+.pc-photo{grid-column:2;width:196px;height:196px;max-width:52vw;max-height:52vw;border-radius:24px;object-fit:cover;border:3px solid var(--c);background:rgba(241,243,236,.06);display:block}
 .pc-initial{display:grid;place-items:center;font-family:'Anton',Impact,sans-serif;font-size:76px;color:var(--volt)}
 .pc-name{font-family:'Anton',Impact,sans-serif;font-size:32px;line-height:1.05;text-transform:uppercase;color:var(--chalk);margin:14px 0 2px;overflow-wrap:anywhere}
 .pc-meta{font-size:13px;color:rgba(241,243,236,.72)}
-.pc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 6px;margin:14px 0 12px;padding-top:12px;border-top:1px solid rgba(216,251,79,.3)}
-.pc-stat{display:flex;flex-direction:column-reverse;align-items:center;gap:2px;border-radius:8px;padding:2px}
-.pc-stat dd{font-family:'Anton',Impact,sans-serif;font-size:24px;line-height:1;color:var(--chalk)}
-.pc-stat dt{font-size:11px;font-weight:700;color:rgba(241,243,236,.7)}
+.pc-skills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 6px;margin:14px 0 10px;padding:12px 0;border-block:1px solid rgba(216,251,79,.3)}
+.pc-skill{display:flex;flex-direction:column-reverse;align-items:center;gap:3px}
+.pc-skill dd{font-family:'Anton',Impact,sans-serif;font-size:28px;line-height:1;color:var(--chalk)}
+.pc-skill dt{font-size:12px;font-weight:700;color:rgba(241,243,236,.72)}
+.pc-new-note{font-size:13px;color:var(--volt);margin:-2px 0 10px;line-height:1.45}
+.pc-foot{font-size:12px;color:rgba(241,243,236,.72);margin-bottom:10px}
+.pc-sports b{color:var(--volt);font-weight:800}
 .pc-sports{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .pc-sports li{font-size:12px;background:rgba(241,243,236,.08);border-radius:999px;padding:5px 10px;border-inline-start:3px solid var(--c,var(--volt))}
 .pc-sports [data-sport=Football]{--c:var(--football)}.pc-sports [data-sport=Padel]{--c:var(--padel)}.pc-sports [data-sport=Basketball]{--c:var(--basket)}.pc-sports [data-sport=Volleyball]{--c:var(--volley)}.pc-sports [data-sport=Tennis]{--c:var(--tennis)}
@@ -641,3 +644,16 @@ html[lang="ar"] .pc-ovr-new,html[lang="ar"] .pc-pos{font-size:20px}
 .pc-about[open] summary{margin-bottom:4px}
 .pc-about-row{display:flex;flex-wrap:wrap;gap:4px 16px}
 .check-line[hidden]{display:none}
+/* rating six skills (rate.php) */
+.rate-player{border:1px solid var(--line);border-radius:12px;background:#fff;padding:4px 12px}
+.rate-player summary{font-weight:800;color:var(--pitch);min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.rate-done{font-size:12px;font-weight:700;background:var(--volt);color:var(--pitch);border-radius:999px;padding:2px 8px}
+.skill-lines{display:grid;gap:6px;padding:4px 0 10px}
+.skill-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.skill-name{font-weight:600;font-size:14px}
+.skill-scale{display:inline-flex;gap:4px;direction:ltr}
+.skill-scale input{position:absolute;opacity:0;width:1px;height:1px}
+.skill-scale label{width:40px;height:40px;display:grid;place-items:center;border:1.5px solid var(--line);border-radius:10px;font-weight:800;cursor:pointer;margin:0;color:var(--pitch);background:#fff}
+.skill-scale input:checked+label{background:var(--pitch);color:var(--volt);border-color:var(--pitch)}
+.skill-scale input:focus-visible+label{outline:3px solid var(--volt);outline-offset:2px}
+.rate-card-link{display:inline-block;font-size:13px;margin-bottom:8px;text-decoration:underline}

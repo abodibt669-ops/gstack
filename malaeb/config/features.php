@@ -96,6 +96,3 @@ define('PHOTO_MAX_BYTES', feature_int('WAGTI_PHOTO_MAX_KB', 2048, 100, 10240) * 
 define('PHOTO_SIZE', feature_int('WAGTI_PHOTO_SIZE', 480, 160, 1024));
 // The line about yourself, at most this many characters.
 const CARD_BIO_MAX = 120;
-// Ages a card accepts (from the birth date).
-const CARD_AGE_MIN = 8;
-const CARD_AGE_MAX = 90;
