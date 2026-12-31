@@ -1,0 +1,13 @@
+<div class="wait-offer">
+  <p><strong>{{t:Want this time if it frees up?}}</strong> {{t:Join the waiting list and we will text you the moment someone cancels.}}</p>
+  <p class="wait-slot"><bdi>{{date}}</bdi> · <span class="nw">{{time}}</span></p>
+  <form method="POST" action="booking.php">
+    {{csrf}}
+    <input type="hidden" name="action" value="waitlist">
+    <input type="hidden" name="court_id" value="{{court_id}}">
+    <input type="hidden" name="booking_date" value="{{date}}">
+    <input type="hidden" name="start_time" value="{{start}}">
+    <input type="hidden" name="end_time" value="{{end}}">
+    <button class="btn btn-dark" type="submit">{{t:Join the waiting list}}</button>
+  </form>
+</div>

@@ -59,3 +59,4 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/validation.php';
 require_once __DIR__ . '/includes/template.php';
 require_once __DIR__ . '/includes/payments.php';
+require_once __DIR__ . '/includes/groups.php';     // group booking + the waiting list

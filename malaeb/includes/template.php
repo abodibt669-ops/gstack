@@ -108,6 +108,11 @@ function render_page(string $title, Html $content, string $base = ''): void {
         // The same URL answers in two languages, so caches must key on these.
         header('Vary: Cookie, Accept-Language');
     }
+    // A time this customer was waiting for has come free (includes/waitlist.php).
+    global $conn;
+    $notice = (isLoggedIn() && $conn instanceof mysqli && function_exists('waitlist_notice_html') && groups_ready($conn))
+        ? waitlist_notice_html($conn, $base) : '';
+
     echo view('layout.html', [
         'title'    => __($title) . ' | ' . __('Wagti'),
         'base'     => $base,
@@ -116,6 +121,7 @@ function render_page(string $title, Html $content, string $base = ''): void {
         'lang_switch' => raw($langSwitch),
         'nav_auth' => raw($navAuth),
         'content'  => $content,
+        'notice'   => raw($notice),
     ]);
 }
 

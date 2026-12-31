@@ -1,0 +1,38 @@
+<?php
+// ============================================================
+//  tools/run_jobs.php — the timed jobs, for a schedule (cron / Task Scheduler).
+//
+//      php tools/run_jobs.php
+//
+//  The pages run the same two jobs whenever someone opens them, so nothing
+//  breaks without a schedule; a schedule just makes them on time when the
+//  site is quiet (a waiting-list text at 3am, a group cancelled right at its
+//  deadline). Every five minutes is plenty:
+//
+//      */5 * * * *  cd /path/to/malaeb && php tools/run_jobs.php
+//
+//  Run it with the same MALAEB_DB_* (and WAGTI_*) environment as the site.
+// ============================================================
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+define('MALAEB', true);
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/payments.php';
+require_once __DIR__ . '/../includes/i18n.php';
+require_once __DIR__ . '/../includes/validation.php';
+require_once __DIR__ . '/../includes/audit.php';
+require_once __DIR__ . '/../includes/template.php';
+require_once __DIR__ . '/../includes/payments.php';
+require_once __DIR__ . '/../includes/groups.php';
+
+if (!groups_ready($conn)) {
+    fwrite(STDERR, "Group booking and the waiting list are off: run migrations/005_group_booking_and_waitlist.sql first.\n");
+    exit(1);
+}
+group_settle($conn);
+$told = waitlist_sweep($conn);
+fwrite(STDOUT, date('Y-m-d H:i') . " group bookings settled; {$told} waiting-list alert(s) sent.\n");

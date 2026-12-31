@@ -4,6 +4,7 @@ const AR = document.documentElement.lang === "ar";
 const TXT = {
   sar: AR ? " ر.س" : " SAR",
   endAfterStart: AR ? "وقت النهاية لازم يكون بعد وقت البداية." : "End time must be after start time.",
+  each: AR ? " لكل لاعب" : " each",
 };
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -13,6 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const startInput = bookingForm.querySelector('[name="start_time"]');
     const endInput   = bookingForm.querySelector('[name="end_time"]');
     const priceBox   = document.getElementById("livePrice");
+    const players    = bookingForm.querySelector('[name="players"]');
     const rate       = parseFloat(bookingForm.dataset.rate || "0");
 
     // toISOString() converts to UTC first, so in Riyadh (UTC+3) anyone opening
@@ -40,8 +42,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       const hours = (minutes(endInput.value) - minutes(startInput.value)) / 60;
-      priceBox.textContent = hours > 0 ? (hours * rate).toFixed(2) + TXT.sar : "--";
+      const n = players ? parseInt(players.value, 10) || 1 : 1;
+      priceBox.textContent = hours <= 0 ? "--"
+        : (hours * rate).toFixed(2) + TXT.sar + (n > 1 ? " · " + (Math.floor(hours * rate * 100 / n) / 100).toFixed(2) + TXT.sar + TXT.each : "");
     }
+    if (players) players.addEventListener("change", updatePrice);
 
     // "input" as well as "change", so the total keeps up while someone is still
     // typing or holding down an arrow key.
@@ -63,6 +68,18 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
   }
+
+  // Copy a group booking's link (group.php).
+  document.querySelectorAll("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const field = document.getElementById(btn.dataset.copy);
+      if (!field) return;
+      field.select();
+      const done = () => { btn.textContent = btn.dataset.copied || btn.textContent; };
+      if (navigator.clipboard) navigator.clipboard.writeText(field.value).then(done, () => {});
+      else if (document.execCommand("copy")) done();
+    });
+  });
 
   // Confirmation prompts. These sit on <button> elements inside small POST
   // forms now, so saying "no" has to stop the submit, not just the click.

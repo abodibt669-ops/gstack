@@ -1,0 +1,26 @@
+<section class="section container">
+  <div class="card form-card group-card">
+    <span class="sport-tag">{{sport}} · {{t:Group booking}}</span>
+    <h1><bdi>{{court}}</bdi></h1>
+    <p class="muted"><bdi>{{location}}</bdi></p>
+    {{alerts}}
+
+    <dl class="group-facts">
+      <div><dt>{{t:Date}}</dt><dd>{{date}}</dd></div>
+      <div><dt>{{t:Time}}</dt><dd>{{time}}</dd></div>
+      <div><dt>{{t:Organiser}}</dt><dd><bdi>{{organizer}}</bdi></dd></div>
+      <div><dt>{{t:Each share}}</dt><dd>{{share}} {{t:SAR}}</dd></div>
+    </dl>
+
+    <div class="group-progress">
+      <p><strong>{{paid}}</strong> {{t:of}} <strong>{{players}}</strong> {{t:places paid}} <span class="muted">· {{t:Total}} {{total}} {{t:SAR}}</span></p>
+      <progress max="{{players}}" value="{{paid}}">{{paid}} / {{players}}</progress>
+      <ul class="group-payers">{{payers}}</ul>
+    </div>
+
+    {{note}}
+    {{share_box}}
+    <div class="group-actions">{{actions}}</div>
+    <p class="form-hint">{{t:Each player pays their own share. The court is booked once every place is paid for.}}</p>
+  </div>
+</section>

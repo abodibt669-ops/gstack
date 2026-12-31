@@ -38,6 +38,10 @@ if ($b['status'] !== 'pending') {
     flash('error', __('This booking can no longer be paid.'));
     redirect('my_bookings.php');
 }
+// A group booking is paid share by share (group_callback.php), never whole.
+if (groups_ready($conn) && ($grp = group_find($conn, 'booking', $bookingId))) {
+    redirect('group.php?t=' . $grp['token']);
+}
 
 // Work out the payment id to verify.
 if (PAYMENTS_MODE !== 'live') {
@@ -84,9 +88,7 @@ try {
          WHERE court_id = ? AND booking_date = ?
            AND start_time < ? AND end_time > ?
            AND booking_id <> ?
-           AND (status = 'confirmed'
-                OR (status = 'pending'
-                    AND created_at > NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE))
+           AND " . slot_busy() . "
          FOR UPDATE"
     );
     // start_time < end, end_time > start (same overlap test as booking.php)

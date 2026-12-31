@@ -17,6 +17,10 @@ if (isPost()) {
         $stmt->bind_param("i", $bid);
         $stmt->execute();
         if ($stmt->affected_rows) audit('admin.booking_cancelled', ['booking' => $bid]);
+        // A group's players hear it from the site, not by surprise at the court.
+        if ($stmt->affected_rows && groups_ready($conn) && ($grp = group_find($conn, 'booking', $bid))) {
+            group_tell($conn, $grp, 'called_off');
+        }
         $stmt->affected_rows
             ? flash('success', __("Booking cancelled."))
             : flash('error', __("That booking was not cancelled. It may already be cancelled."));
@@ -29,6 +33,7 @@ if (isPost()) {
             ? flash('success', __("Booking deleted."))
             : flash('error', __("That booking no longer exists."));
     }
+    if (groups_ready($conn)) waitlist_sweep($conn);   // a freed time reaches whoever waits for it
     redirect('bookings.php');
 }
 

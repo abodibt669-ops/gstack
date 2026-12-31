@@ -322,6 +322,7 @@ html[lang="ar"] .otp-card h1{font-family:'Cairo','Barlow',system-ui,sans-serif;f
 .section-title.section-title-sm{font-size:26px}
 .section-title.section-gap{margin-top:36px}
 .form-hint.form-hint-tight{margin-top:8px;text-align:end}
+.form-hint.form-hint-start{margin-top:8px}
 
 /* ---------- TABLES ON PHONES ----------
    Wide screens keep the table. On a phone each row becomes a card: its
@@ -350,6 +351,44 @@ html[lang="ar"] .otp-card h1{font-family:'Cairo','Barlow',system-ui,sans-serif;f
   .table-wrap td[colspan]::before{content:none}
   html[lang="ar"] .table-wrap td::before{font-family:'Cairo','Barlow',system-ui,sans-serif;letter-spacing:0;text-transform:none;font-size:13px}
 }
+
+/* ---------- GROUP BOOKING + WAITING LIST (group.php, booking.php, my_bookings.php) ---------- */
+.group-card h1{margin:8px 0 2px}
+.group-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:20px 0}
+.group-facts div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.group-facts dt{font-size:12px;font-weight:700;color:#5c6a63;text-transform:uppercase;letter-spacing:.04em}
+html[lang="ar"] .group-facts dt{text-transform:none;letter-spacing:0}
+.group-facts dd{font-weight:800;color:var(--pitch);font-size:17px;margin-top:2px}
+.group-progress{margin:4px 0 18px}
+.group-progress p{color:var(--pitch);margin-bottom:8px}
+.group-progress progress{appearance:none;-webkit-appearance:none;width:100%;height:12px;border:0;border-radius:99px;background:#e2e7df;overflow:hidden}
+.group-progress progress::-webkit-progress-bar{background:#e2e7df;border-radius:99px}
+.group-progress progress::-webkit-progress-value{background:var(--football);border-radius:99px}
+.group-progress progress::-moz-progress-bar{background:var(--football);border-radius:99px}
+.group-payers{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.group-payers li{background:#e6f7ee;color:#12673a;border-radius:99px;padding:3px 11px;font-size:14px;font-weight:700}
+.group-payers li.muted{background:none;color:#5c6a63;font-weight:500;padding-inline:0}
+.group-deadline{background:#fff3d6;color:#5d4200;border-radius:12px;padding:10px 12px;margin-bottom:14px}
+.group-share{background:var(--pitch);color:var(--chalk);border-radius:14px;padding:14px;margin-bottom:16px;display:grid;gap:10px}
+.group-share label{color:var(--chalk);font-weight:700;margin:0}
+.group-share-row{display:flex;gap:8px}
+.group-share-row input{flex:1;min-width:0;margin:0;font-size:14px;background:#fff}
+.btn-whatsapp{background:#1f7a4d;color:#fff;justify-self:start}
+.group-actions{display:grid;gap:10px}
+.group-actions .inline-form,.group-actions form{display:block}
+.group-actions .btn{width:100%}
+.group-paid{font-weight:800;color:#12673a}
+.wait-offer{margin-top:22px;padding:16px;border:1.5px dashed var(--pitch);border-radius:14px;display:grid;gap:12px}
+.wait-slot{font-weight:800;color:var(--pitch)}
+.nw{white-space:nowrap}
+.wait-title{margin-top:40px;margin-bottom:6px}
+.wait-title + .muted{margin-bottom:16px}
+.group-share .btn-dark{background:var(--volt);color:var(--pitch)}
+.wait-notice{margin:18px 0 0;padding:14px 16px;border-radius:14px;background:var(--volt);color:var(--pitch);box-shadow:var(--shadow)}
+.wait-notice-title{font-weight:800;margin-bottom:6px}
+.wait-notice ul{list-style:none;display:grid;gap:8px}
+.wait-notice li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+@media(max-width:560px){.group-facts{grid-template-columns:1fr 1fr}.group-share-row{flex-direction:column}.group-share-row .btn{width:100%}.btn-whatsapp{justify-self:stretch;text-align:center}}
 
 /* ---------- OPENING (index.html, js/opening.js, js/opening/frames.js) ----------
    The owner's opening, scoped under .opening so nothing leaks into the rest

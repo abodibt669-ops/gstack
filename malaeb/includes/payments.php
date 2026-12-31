@@ -85,7 +85,9 @@ function moyasar_request(string $method, string $path, array $data = []): array
 // Create a hosted invoice and return ['ok'=>bool, 'url'=>..., 'id'=>...].
 // In simulate mode we skip Moyasar entirely and point the customer at our own
 // local test-checkout page, so the flow is identical minus the real charge.
-function moyasar_create_invoice(int $amountHalalas, string $description, string $callbackUrl, int $bookingId): array
+// A group share passes its own test checkout ($simCheckout) and reference.
+function moyasar_create_invoice(int $amountHalalas, string $description, string $callbackUrl, int $bookingId,
+                                string $simCheckout = '', string $simRef = ''): array
 {
     // Fail closed when payments are switched off (see config/payments.php).
     if (!PAYMENTS_AVAILABLE) {
@@ -95,8 +97,9 @@ function moyasar_create_invoice(int $amountHalalas, string $description, string 
     if (PAYMENTS_MODE !== 'live') {
         return [
             'ok'  => true,
-            'id'  => 'sim_' . $bookingId,
-            'url' => payment_url_to('pay.php', ['booking_id' => $bookingId, 'checkout' => 1]),
+            'id'  => 'sim_' . ($simRef !== '' ? $simRef : $bookingId),
+            'url' => $simCheckout !== '' ? payment_url_to($simCheckout)
+                                         : payment_url_to('pay.php', ['booking_id' => $bookingId, 'checkout' => 1]),
         ];
     }
 

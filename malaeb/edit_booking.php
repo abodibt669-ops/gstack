@@ -22,6 +22,13 @@ $stmt->bind_param("ii", $bid, $_SESSION['user_id']);
 $stmt->execute();
 $booking = $stmt->get_result()->fetch_assoc();
 
+// A group booking is paid for, share by share, for this exact time: moving it
+// would move everyone's game without asking them.
+if ($booking && groups_ready($conn) && group_find($conn, 'booking', (int)$booking['booking_id'])) {
+    flash('error', __("A group booking can't be moved. Cancel it and book again if the time has to change."));
+    redirect('my_bookings.php');
+}
+
 // Values shown in the form: whatever was submitted, falling back to what is
 // stored. Without this a rejected edit threw the customer's typing away.
 $formDate  = $booking['booking_date'] ?? '';
@@ -68,9 +75,7 @@ if (isPost() && $booking) {
                 "SELECT COUNT(*) AS n FROM bookings
                  WHERE court_id = ? AND booking_date = ? AND booking_id <> ?
                    AND start_time < ? AND end_time > ?
-                   AND (status = 'confirmed'
-                        OR (status = 'pending'
-                            AND created_at > NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE))
+                   AND " . slot_busy() . "
                  FOR UPDATE"
             );
             $chk->bind_param("isiss", $booking['court_id'], $date, $bid, $end, $start);
@@ -92,6 +97,8 @@ if (isPost() && $booking) {
                 $conn->commit();
 
                 audit('booking.moved', ['booking' => $bid, 'to' => "$date $start-$end"]);
+                // The old time is free now: tell anyone waiting for it.
+                if (groups_ready($conn)) waitlist_sweep($conn, (int)$booking['court_id'], $booking['booking_date']);
                 flash('success', __('Booking moved.'));
                 redirect('my_bookings.php');
             }

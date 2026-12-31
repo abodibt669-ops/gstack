@@ -4,6 +4,8 @@ require_once __DIR__ . '/bootstrap.php';
 requireLogin();
 
 $error = '';
+$offerWait = null;     // the time to offer the waiting list for, when it was taken
+$groups = groups_ready($conn);
 
 $courtId = (int)($_GET['court_id'] ?? $_POST['court_id'] ?? 0);
 $stmt = $conn->prepare(
@@ -16,15 +18,64 @@ $stmt->bind_param("i", $courtId);
 $stmt->execute();
 $court = $stmt->get_result()->fetch_assoc();
 
-if (isPost() && $court) {
+// Values for the form: what was submitted, else what a waiting-list link
+// carries (booking.php?court_id=..&date=..&start=..&end=..).
+$fDate  = input($_GET, 'date');
+$fStart = input($_GET, 'start');
+$fEnd   = input($_GET, 'end');
+$fPlayers = 1;
+
+if ($groups) {
+    group_settle($conn);           // group bookings whose time ran out free their slots
+    waitlist_sweep($conn);         // and holds that simply ran out are noticed
+}
+
+// Join the waiting list for a time that was taken.
+if (isPost() && $court && $groups && input($_POST, 'action') === 'waitlist') {
     csrf_check();
     $date  = input($_POST, 'booking_date');
     $start = input($_POST, 'start_time');
     $end   = input($_POST, 'end_time');
+    $why = validate_slot($date, $start, $end);
+    if ($why === '') {
+        $r = waitlist_join($conn, (int)$_SESSION['user_id'], $courtId, $date, normalize_time($start), normalize_time($end));
+        match ($r) {
+            'added'  => flash('success', __("You're on the waiting list. We'll text you the moment this time frees up, and it will show at the top of the site.")),
+            'exists' => flash('success', __("You're already on the waiting list for this time.")),
+            'limit'  => flash('error', __('You can wait for up to :count times at once. Remove one in My Bookings first.', ['count' => WAITLIST_MAX_ACTIVE])),
+            'free'   => flash('success', __('Good news: this time is free now. Book it below.')),
+            default  => flash('error', __('This time has already started.')),
+        };
+        if ($r === 'free') {
+            redirect('booking.php?' . http_build_query(['court_id' => $courtId, 'date' => $date, 'start' => substr($start, 0, 5), 'end' => substr($end, 0, 5)]));
+        }
+        redirect($r === 'added' || $r === 'exists' ? 'my_bookings.php' : 'booking.php?court_id=' . $courtId);
+    }
+    flash('error', $why);
+    redirect('booking.php?court_id=' . $courtId);
+}
+
+if (isPost() && $court) {
+    csrf_check();
+    $fDate  = $date  = input($_POST, 'booking_date');
+    $fStart = $start = input($_POST, 'start_time');
+    $fEnd   = $end   = input($_POST, 'end_time');
+    // How many players share the price (1 = the customer pays it all).
+    $players = $fPlayers = $groups ? max(1, min(GROUP_MAX_PLAYERS, (int)($_POST['players'] ?? 1))) : 1;
 
     // One shared rule set, so this page and edit_booking.php cannot drift apart
     // again. (They had: only this one refused dates in the past.)
     $error = validate_slot($date, $start, $end);
+
+    // A group needs time for the friends to pay before the game.
+    $payBy = null;
+    if ($error === '' && $players > 1) {
+        $payBy = group_pay_by(new DateTimeImmutable(), new DateTimeImmutable($date . ' ' . normalize_time($start)));
+        if ($payBy === null) {
+            $error = __('A group booking needs at least :minutes minutes before the game for friends to pay. Book it for yourself, or pick a later time.',
+                        ['minutes' => GROUP_CLOSE_BEFORE_START_MINUTES + GROUP_MIN_PAY_MINUTES]);
+        }
+    }
 
     if ($error === '') {
         $start = normalize_time($start);
@@ -46,9 +97,7 @@ if (isPost() && $court) {
                 "SELECT COUNT(*) AS n FROM bookings
                  WHERE court_id = ? AND booking_date = ?
                    AND start_time < ? AND end_time > ?
-                   AND (status = 'confirmed'
-                        OR (status = 'pending'
-                            AND created_at > NOW() - INTERVAL " . PENDING_HOLD_MINUTES . " MINUTE))
+                   AND " . slot_busy() . "
                  FOR UPDATE"
             );
             $chk->bind_param("isss", $courtId, $date, $end, $start);
@@ -72,6 +121,7 @@ if (isPost() && $court) {
             } elseif ($taken) {
                 $conn->rollback();
                 $error = __("This time slot is already booked. Please choose another time.");
+                if ($groups) $offerWait = ['date' => $date, 'start' => $start, 'end' => $end];
             } else {
                 $total = round(slot_hours($start, $end) * (float)$court['price_per_hour'], 2);
                 // Saved as 'pending' (unpaid). It only becomes 'confirmed' after
@@ -83,12 +133,18 @@ if (isPost() && $court) {
                 $ins->bind_param("iisssd", $_SESSION['user_id'], $courtId, $date, $start, $end, $total);
                 $ins->execute();
                 $bookingId = $conn->insert_id;
+                // A group: the organiser pays their own share first; the
+                // friends' link comes after that (includes/groups.php).
+                $shareId = $players > 1
+                    ? group_create($conn, (int)$bookingId, (int)$_SESSION['user_id'], $players, $total, $payBy)
+                    : 0;
                 $conn->commit();
-                audit('booking.created', ['booking' => (int)$bookingId, 'court' => $courtId, 'total' => $total]);
+                audit('booking.created', ['booking' => (int)$bookingId, 'court' => $courtId, 'total' => $total, 'players' => $players]);
+                if ($groups) waitlist_booked($conn, (int)$_SESSION['user_id'], $courtId, $date, $start, $end);
 
                 // Hand off to payment. Refreshing the booking page can't now
                 // double-book, because the slot is already held as pending.
-                redirect('pay.php?booking_id=' . $bookingId);
+                redirect($shareId ? 'group_pay.php?share=' . $shareId : 'pay.php?booking_id=' . $bookingId);
             }
         } catch (mysqli_sql_exception $e) {
             $conn->rollback();
@@ -106,6 +162,24 @@ if (!$court) {
     $alerts = take_flash()->html;
     if ($error) $alerts .= alert_error($error)->html;
 
+    $playersField = '';
+    if ($groups) {
+        $opts = '<option value="1"' . ($fPlayers === 1 ? ' selected' : '') . '>' . e(__('Just me, I pay it all')) . '</option>';
+        for ($n = GROUP_MIN_PLAYERS; $n <= GROUP_MAX_PLAYERS; $n++) {
+            $opts .= '<option value="' . $n . '"' . ($fPlayers === $n ? ' selected' : '') . '>'
+                   . e(__('Split between :count players', ['count' => $n])) . '</option>';
+        }
+        $playersField = view('partials/players_field.html', ['options' => raw($opts)])->html;
+    }
+    $waitlist = $offerWait ? view('partials/waitlist_offer.html', [
+        'csrf'     => csrf_field(),
+        'court_id' => $court['court_id'],
+        'date'     => $offerWait['date'],
+        'start'    => $offerWait['start'],
+        'end'      => $offerWait['end'],
+        'time'     => time_range($offerWait['start'], $offerWait['end']),
+    ])->html : '';
+
     $content = view('booking.html', [
         'sport'    => __($court['sport_type']),
         'name'     => $court['name'],
@@ -116,6 +190,11 @@ if (!$court) {
         'max_date' => (new DateTimeImmutable('today'))->modify('+' . MAX_BOOKING_DAYS_AHEAD . ' days')->format('Y-m-d'),
         'alerts'   => raw($alerts),
         'csrf'     => csrf_field(),
+        'f_date'   => valid_date($fDate) ? $fDate : '',
+        'f_start'  => valid_time($fStart) ? substr($fStart, 0, 5) : '',
+        'f_end'    => valid_time($fEnd) ? substr($fEnd, 0, 5) : '',
+        'players_field' => raw($playersField),
+        'waitlist' => raw($waitlist),
     ]);
 }
 

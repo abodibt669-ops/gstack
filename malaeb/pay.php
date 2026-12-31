@@ -33,6 +33,10 @@ if ($b['status'] !== 'pending') {
     flash('error', __('This booking can no longer be paid.'));
     redirect('my_bookings.php');
 }
+// A group booking is paid share by share, from its own page.
+if (groups_ready($conn) && ($grp = group_find($conn, 'booking', (int)$b['booking_id']))) {
+    redirect('group.php?t=' . $grp['token']);
+}
 
 // Payments switched off on this server (see config/payments.php): say so
 // plainly instead of showing a checkout that could never succeed.
@@ -53,6 +57,7 @@ if ((int)$b['lapsed'] === 1 || (int)$b['started'] === 1) {
     $gone->bind_param("ii", $b['booking_id'], $_SESSION['user_id']);
     $gone->execute();
     audit('booking.unpaid_hold_expired', ['booking' => (int)$b['booking_id']]);
+    if (groups_ready($conn)) waitlist_sweep($conn, (int)$b['court_id'], $b['booking_date']);
     flash('error', (int)$b['started'] === 1
         ? __('The time for this booking has passed, so it can no longer be paid. It has been cancelled.')
         : __('Your hold on this time ran out after :minutes minutes without payment, so the booking was cancelled and nothing was charged. Book the time again if it is still free.',
@@ -72,7 +77,9 @@ if (PAYMENTS_MODE !== 'live' && !empty($_GET['checkout'])) {
     $content = view('pay.html', [
         'desc'       => $description,
         'amount'     => $amountLabel,
-        'booking_id' => $b['booking_id'],
+        'action'     => 'payment_callback.php?booking_id=' . (int)$b['booking_id'],
+        'ref_name'   => 'booking_id',
+        'ref_id'     => (int)$b['booking_id'],
         'csrf'       => csrf_field(),
     ]);
     render_page('Checkout', $content);
