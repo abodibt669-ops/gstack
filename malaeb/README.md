@@ -164,29 +164,40 @@ cancel button:
 | What happens | What comes back |
 |---|---|
 | The customer cancels 24 hours or more before the time | everything paid |
-| The customer cancels later | half now; the other half once someone else books that time |
+| The customer cancels later | one refund, after the time has passed: everything if someone else booked the time, half if not |
 | Instead of cancelling, the customer moves it | free, once per booking, up to 6 hours before |
-| The court cancels (owner dashboard or admin, reason "court") | everything, plus 10% off that customer's next booking |
+| The court cancels (owner dashboard or admin, reason "court") | everything, plus 10% off that customer's next booking, usable for 90 days |
 | Weather or a fault stops play (reason "weather" / "fault") | everything (also once play has started) |
 | A payment arrives for a place that has gone (slot taken, group closed, tournament full) | everything |
+| Extras picked with the booking (rackets, balls, water) | always everything, whenever it is cancelled |
 
 The cancel button says which applies right now ("Cancel (full refund)" /
-"Cancel (50% back)") and its question names the amount. A cancelled booking in
-My Bookings shows what was refunded.
+"Cancel (50% or all back)") and its question names the amounts. A cancelled
+booking in My Bookings shows what was refunded, or "Refund after the time: 60 to
+120 SAR" while a late cancel waits. The late refund is made by the first page
+that shows bookings after the time ends, or by `tools/run_jobs.php`; the customer
+gets a text. If others booked only part of the time, the court price for that
+part comes back too (e.g. one hour of a two-hour booking rebooked: half, plus
+half of the rest).
 
 - **Group bookings:** each share is its own payment and is refunded on its own,
   by the same rule, to whoever paid it. Only the organiser can cancel. While the
   group is still being paid for, it was never a confirmed booking, so everyone
   who paid gets it all back; once confirmed, the 24-hour rule applies to every
-  share alike, and every payer gets their other half if someone else books the
-  time. Points that paid part of a share come back whenever the money does in
-  full (not on a late cancel's first half).
+  share alike: each payer gets one refund after the time, all of their share if
+  someone else booked it, half if not. Points that paid part of a share come back
+  whenever the money does in full (not on a late cancel nobody rebooked).
 - **Weekly bookings:** each week is a booking with its own date and price. "Cancel
   this week" refunds that week's part of the series payment by the rule; "Stop
   weekly" does the same for each week to come. Each week has its own free move.
 - **The 10% off** comes off the next checkout automatically (a single booking, a
   weekly booking, or the customer's own group share), and is used up when that
-  payment goes through. Tournament fees are not discounted.
+  payment goes through. It can be used for 90 days; My Bookings says until when.
+  Tournament fees are not discounted.
+- **Extras** are part of the booking's price, so in a group booking each share
+  carries its part of them, and in a weekly booking every week has them. Whatever
+  the timing, the extras' part comes back in full; the 24-hour rule only applies
+  to the court time.
 - **"Someone else books that time"** means a confirmed booking by another customer
   overlapping the cancelled one (the late canceller booking it again themselves
   does not count).
@@ -195,6 +206,24 @@ Each refund is one row in `refunds` (status, gateway reference) and one call
 to the gateway; in simulate mode it is recorded as made. Needs
 `migrations/011_refunds.sql`; until then cancelling and moving work as before
 and nothing is refunded by the site.
+
+## Extras with a booking
+An owner opens **Extras** on a court (`owner/extras.php`) and ticks what they
+offer, with a price and the most per booking: padel rackets, tennis rackets,
+balls, water, towels, team bibs. The booking page then shows a number box for
+each; the live estimate and the checkout include them; My Bookings lists them,
+and the owner's upcoming bookings say "Have ready: 2 × Padel racket · 4 × Water".
+The price is kept as it was on the day of booking. Needs
+`migrations/012_booking_extras.sql`.
+
+## The owner numbers page
+**Numbers** on the owner dashboard (`owner/numbers.php`): hours booked this
+week and last week per court, the times that are usually empty (per weekday,
+booked in fewer than 25% of the last 8 weeks, between 06:00 and 24:00), and
+income for this week, this month and last month, split into court time and
+extras. Income counts confirmed bookings by the day they are played; cancelled
+bookings are not counted. Each owner sees only their own courts; an admin sees
+all. Needs no migration.
 
 ## Settings nobody has decided yet
 All in the environment, read by `config/features.php` (and `config/groups.php`):
@@ -217,15 +246,26 @@ The refund policy is decided; its numbers are settings too, so they can be tuned
 | Setting | Default | What it is |
 |---|---|---|
 | `WAGTI_REFUND_FULL_HOURS` | `24` | cancel this many hours ahead or more: full refund |
-| `WAGTI_REFUND_LATE_PERCENT` | `50` | what a later cancel gets back at once |
+| `WAGTI_REFUND_LATE_PERCENT` | `50` | what a later cancel gets back if nobody else books the time |
+| `WAGTI_REFUND_LATE_ONCE` | `1` | `1`: a late cancel is refunded once, after the time. `0`: half at once, the other half when someone books it |
 | `WAGTI_FREE_MOVES` | `1` | free moves per booking |
 | `WAGTI_MOVE_UNTIL_HOURS` | `6` | a move is allowed up to this many hours before |
 | `WAGTI_COURT_CREDIT_PERCENT` | `10` | off the next booking when the court cancels |
+| `WAGTI_COURT_CREDIT_DAYS` | `90` | how long that discount can be used |
+
+The numbers page:
+
+| Setting | Default | What it is |
+|---|---|---|
+| `WAGTI_NUMBERS_WEEKS` | `8` | weeks looked back over for "usually empty" |
+| `WAGTI_NUMBERS_EMPTY_PERCENT` | `25` | booked in fewer than this share of those weeks = usually empty |
+| `WAGTI_NUMBERS_DAY_FROM` / `_TO` | `6` / `24` | the hours of the day it looks at |
 
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
-`010_tournaments.sql`, `011_refunds.sql`); until one has run, that feature is off and the rest of
-the site works as before. `tools/run_jobs.php` also awards match points.
+`010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`); until one has run, that feature
+is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
+makes the late-cancel refunds whose time has passed.
 
 ## The opening
 The home page opens with a filmed camera move: a floodlit court at night stands

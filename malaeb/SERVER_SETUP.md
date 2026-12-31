@@ -36,7 +36,8 @@ registration fails with a fatal error, and without curl live payments fail.
   run its feature is off and the log says which file to run: `006_court_prices.sql` (cheaper
   hours), `007_weekly_bookings.sql` (fixed weekly booking), `008_player_cards.sql` (cards,
   ratings, points), `009_player_requests.sql` («ناقصنا لاعب», needs 005 and 008),
-  `010_tournaments.sql` (tournaments), `011_refunds.sql` (the refund policy).
+  `010_tournaments.sql` (tournaments), `011_refunds.sql` (the refund policy),
+  `012_booking_extras.sql` (extras with a booking).
 - **A database created before the phone code step:** run `migrations/002_phone_verification.sql`.
   Every account that already exists is marked confirmed, so nobody is stopped at a code screen
   after the upgrade. Safe to re-run. Until it has run, the code step is skipped (and logged).
@@ -61,7 +62,7 @@ Run it with the same `MALAEB_DB_*` environment variables as the site.
 | `WAGTI_SMS_MODE` | leave unset. No SMS provider is connected yet, so on production the phone code step is **off** (sign-up works as before) and the log says so. Locally it defaults to `simulate`. `off` turns it off anywhere. |
 | `WAGTI_AUDIT_LOG` | optional: a file **outside the web root**, writable by the web server, e.g. `/var/log/wagti/audit.log`. The activity log (logins, failed and blocked logins, sign-ups, phone codes, bookings, payments, every admin and owner change) goes there, one JSON line per event. Unset, it goes to the PHP error log. |
 | `WAGTI_GROUP_PAY_HOURS` / `WAGTI_GROUP_UNPAID` / `WAGTI_GROUP_ORGANIZER_MINUTES` | optional; defaults `24` / `organizer` / `120`. What happens when a group's friends don't pay in time: see the README. |
-| `WAGTI_POINTS_*`, `WAGTI_NEARBY_KM`, `WAGTI_RATING_*`, `WAGTI_WEEKLY_MAX_WEEKS`, `WAGTI_TOURNAMENT_MAX_TEAMS`, `WAGTI_INVITES_PER_REQUEST`, `WAGTI_REFUND_*`, `WAGTI_FREE_MOVES`, `WAGTI_MOVE_UNTIL_HOURS`, `WAGTI_COURT_CREDIT_PERCENT` | optional; the numbers, with their defaults, are in the README ("Settings nobody has decided yet"). |
+| `WAGTI_POINTS_*`, `WAGTI_NEARBY_KM`, `WAGTI_RATING_*`, `WAGTI_WEEKLY_MAX_WEEKS`, `WAGTI_TOURNAMENT_MAX_TEAMS`, `WAGTI_INVITES_PER_REQUEST`, `WAGTI_REFUND_*`, `WAGTI_FREE_MOVES`, `WAGTI_MOVE_UNTIL_HOURS`, `WAGTI_COURT_CREDIT_*`, `WAGTI_NUMBERS_*` | optional; the numbers, with their defaults, are in the README ("Settings nobody has decided yet"). |
 | `MOYASAR_API_BASE` | **leave unset** (defaults to `https://api.moyasar.com/v1`). It exists only so tests can point at a stub gateway; set on a real server, your secret key would be sent to whatever it points at. |
 
 With Apache + mod_php (the XAMPP setup), set these with `SetEnv NAME value` in the virtual host.
@@ -128,12 +129,15 @@ a row in `refunds` and one request to Moyasar, `POST /v1/payments/{id}/refund` w
 halalas (`gateway_refund()` in `includes/refunds.php`), and an activity-log line `refund.made`
 or `refund.failed`. **Check before going live:**
 
-- **Two partial refunds on one payment.** A late cancel refunds half, then the other half if
-  someone else books the time; a weekly booking is one payment with a refund per week cancelled.
-  Whether Moyasar accepts a second partial refund on a payment that already had one has **not
-  been confirmed** (its documentation could not be read from here). Confirm it with Moyasar, and
-  test it on a test-mode payment, before switching `MALAEB_PAYMENTS_MODE` to live. If it does
-  not, the second refund comes back `failed` in `refunds` and must be paid by hand.
+- **More than one partial refund on one payment.** A single or group booking's payment is now
+  refunded once (a late cancel waits until after the time, `WAGTI_REFUND_LATE_ONCE=1`). A weekly
+  booking is still one payment with a refund for each week cancelled, so it can get several
+  partial refunds. Whether Moyasar accepts that has **not been confirmed** (its documentation
+  could not be read from here). Confirm it with Moyasar, and test it on a test-mode payment,
+  before switching `MALAEB_PAYMENTS_MODE` to live. If it does not, the later refunds come back
+  `failed` in `refunds` and must be paid by hand.
+- **The timed job** (`tools/run_jobs.php`, section 9) makes late-cancel refunds when nobody opens
+  a page after the time; schedule it.
 - **The endpoint and its answer.** The refund call and how its reply is read were written from
   the shape of the other Moyasar calls in `includes/payments.php`, not from Moyasar's
   documentation: check both, and what a failed refund returns.
