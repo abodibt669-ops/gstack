@@ -27,6 +27,7 @@ php tests/reset_tests.php
 php tests/group_tests.php
 php tests/feature_tests.php
 php tests/slots_tests.php
+php tests/ten_tests.php
 ```
 No database or web server needed. It checks the template filler and every
 validation rule, and confirms the passwords above still match the stored hashes.
@@ -129,12 +130,15 @@ Afterwards each week is an ordinary booking: move or cancel one, or "Stop
 weekly" for every week to come. On the last week, "Continue weekly" books the
 next run. One payer only (a weekly booking can't also be split).
 
-## Cheaper quiet hours
-A court owner (or an admin) sets cheaper prices for chosen days and times on
-`owner/prices.php` ("Cheaper hours" on My courts). Each half-hour of a booking
-costs the rule's price when it falls inside one, the court's price otherwise;
-a rule can only lower the price. The booking page lists them and its estimate
-uses them.
+## Prices by time of day
+A court owner (or an admin) sets prices for chosen days and times on
+`owner/prices.php` ("Prices by time" on My courts): cheaper quiet afternoons,
+dearer evenings. Each half-hour of a booking costs the rule's price when it
+falls inside one, the court's price otherwise; where two rules overlap the
+cheaper wins. A rule's price is more than 0, not the court's own price, and at
+most `PRICE_RULE_MAX_TIMES` (3) times it. The booking page lists them, each
+marked Cheaper or Dearer, and its estimate uses them. Bookings already made keep
+their price.
 
 ## Player cards, ratings and points
 Every player has a card (`player.php`, "My card" in the menu), the same idea as
@@ -446,6 +450,99 @@ extras. Income counts confirmed bookings by the day they are played; cancelled
 bookings are not counted. Each owner sees only their own courts; an admin sees
 all. Needs no migration.
 
+## Bookings added by the owner (phone, WhatsApp, at the court)
+**Add a booking** on each court (`owner/manual.php`): the customer's name, an
+optional mobile, how it came (phone, WhatsApp, at the court), the date and
+times, and the price paid (empty = the court's price for that time). It is a
+confirmed booking in the owner's name with `payment_id = 'outside'`, so the hour
+can't be booked twice on Wagti, and it shows on the dashboard with the customer's
+name and a "Paid outside Wagti" tag. It is never refunded or charged by Wagti,
+is not in the owner's own My Bookings, and the dashboard counts it apart
+("of which X paid outside Wagti"). With a mobile the customer gets the same
+reminder as anyone. Cancel frees the time and tells the waiting list.
+`migrations/021_manual_bookings.sql`.
+
+## Special hours (Ramadan, Eid)
+On the Opening hours page, under the week: **Add special hours** for a run of
+days (Ramadan hours, Eid al-Fitr, Eid al-Adha, a national holiday, other), open
+from/to (past midnight allowed) or closed. On those days they replace the
+weekly hours, then the week carries on. At most `SPECIAL_HOURS_MAX_DAYS` (45) in
+one go; two runs can't overlap. Every booking path follows them, like the weekly
+hours, and the booking page, the court card and the "outside the hours" warning
+name them. `migrations/022_special_hours.sql`.
+
+## Reminder before the booking
+A text `REMINDER_HOURS` (2) hours before the time to whoever booked, each
+friend who paid a share of a group booking, the customer of an owner-added
+booking (if a mobile was given) and a coach booked with it. Once per booking
+(`bookings.reminded_at`), not for a booking made less than 2 hours before its
+time. Sent by `tools/run_jobs.php`, and by the home page and My Bookings when
+nothing runs on a schedule. My Bookings marks "Starts in under 2 hours".
+`migrations/023_reminders.sql`.
+
+## Dust storm
+**Dust storm** on the owner dashboard (`owner/storm.php`): a date and a time
+(the same time twice = the whole day) on some of your courts, or, for an admin,
+every court on Wagti. Everyone booked in it gets a text, and on My Bookings a
+**Move for free (dust storm)** button: one move to any free time up to
+`STORM_MOVE_DAYS` (14) days later, even after the usual move deadline, without
+using their own free move. The move keeps the price paid. Removing the storm
+ends the offer; moves already made stay. `migrations/024_dust_storms.sql`.
+
+## Covered and air-conditioned courts
+Two ticks on each court's form: covered (roof or shade), air-conditioned. Shown
+as badges on the court card and booking page ("Open air" otherwise), and as two
+filters on the courts list. `migrations/025_court_amenities.sql`.
+
+## Company packages
+**For companies** (footer, `company.php`): a company asks with its name,
+10-digit commercial registration number and a contact mobile. Wagti's admin
+approves it on `admin/approvals.php` before it can book. Then it books a court
+every week for 2 to `COMPANY_MAX_WEEKS` (26) weeks; each week is priced like any
+booking of that court and time, taken weeks are skipped, and nothing is paid at
+booking. On the 1st of each month `tools/run_jobs.php` makes one invoice for the
+weeks of the month before (less `COMPANY_DISCOUNT_PERCENT`, 0 by default), due in
+`COMPANY_INVOICE_DAYS` (15) days, and texts the contact. The invoice is paid at
+the normal checkout (`company_pay.php`), never by a saved card. A week can be
+called off for free up to `COMPANY_CANCEL_HOURS` (24) hours before. With an
+invoice overdue, no new weeks. The court sees each week as "Company: name ·
+monthly invoice". `migrations/026_companies.sql`.
+
+## Coach with the court
+**Coach on Wagti** (footer, `coach.php`): sports, a fee per hour between
+`COACH_FEE_MIN` and `COACH_FEE_MAX` (50 to 400 SAR), district and a line about
+them. The admin approves them on `admin/approvals.php`; until then (or while they
+pause) no player is offered them. On the booking page a player can pick an
+approved coach of that sport (nearest first); the fee is added to the price of
+the booking, each week or the group's total, and paid in the same checkout. A
+coach can't be booked twice at once, on any court, and a move keeps the coach
+only if they are free at the new time. The coach is texted when it is paid and
+before the time, and sees the sessions on their page. The coach's fee is left
+out of the court's earnings. `migrations/027_coaches.sql`.
+
+## Invite a friend
+**Invite a friend** (footer, `invite.php`): your link (`register.php?ref=CODE`),
+to copy or send on WhatsApp. When a friend who signed up with it has played
+their first paid booking (confirmed, its time over), both get
+`REFERRAL_CREDIT_SAR` (10) SAR off a booking for `REFERRAL_CREDIT_DAYS` (90)
+days, taken off at the checkout by itself, at most `REFERRAL_MAX_PERCENT` (50%)
+of one booking. Once per friend, at most `REFERRAL_MAX_FRIENDS` (10) friends
+each, not yourself. Paid for by `REFERRAL_PAID_BY` (Wagti): the court is paid in
+full. `migrations/028_referrals.sql`.
+
+## Last-minute price
+An owner turns **Last-minute price** on per court (dashboard). Then an hour on
+that court still free `LAST_MINUTE_MINUTES` (60) minutes before it starts costs
+`LAST_MINUTE_PERCENT` (10%) less: the court-time part, for one person booking
+that one date. The booking page says so, its estimate and the checkout use it,
+and the home page's next free time shows "10% off". Players who turn on alerts
+(My Bookings; their card needs a district) get a text when such an hour comes
+up within `WAGTI_NEARBY_KM` of them for a sport on their card: at most
+`LAST_MINUTE_ALERT_MAX` (10) players per hour, each at most
+`LAST_MINUTE_ALERTS_PER_DAY` (1) a day, never twice for one hour. Paid for by
+`LAST_MINUTE_PAID_BY` (the owner: the court takes less; with `wagti` the numbers
+page counts the full price). `migrations/029_last_minute.sql`.
+
 ## Settings nobody has decided yet
 All in the environment, read by `config/features.php` (and `config/groups.php`):
 
@@ -490,14 +587,42 @@ The numbers page:
 | `WAGTI_NUMBERS_EMPTY_PERCENT` | `25` | booked in fewer than this share of those weeks = usually empty |
 | `WAGTI_NUMBERS_DAY_FROM` / `_TO` | `6` / `24` | the hours of the day it looks at (`_TO` up to `30`: past midnight) |
 
+Discounts, credits and who pays for them (nothing here charges a saved card):
+
+| Setting | Default | What it is |
+|---|---|---|
+| `WAGTI_REMINDER_HOURS` | `2` | the reminder text, this many hours before (`0` = none) |
+| `WAGTI_SPECIAL_HOURS_MAX_DAYS` | `45` | the longest run of special hours |
+| `WAGTI_STORM_MOVE_DAYS` | `14` | a storm move can go this many days after the booking (the court carries a dearer new time) |
+| `WAGTI_PRICE_RULE_MAX_TIMES` | `3` | a price by time is at most this many times the court's price |
+| `WAGTI_COMPANY_MAX_WEEKS` | `26` | the longest company booking |
+| `WAGTI_COMPANY_INVOICE_DAYS` | `15` | days to pay a company invoice |
+| `WAGTI_COMPANY_DISCOUNT_PERCENT` | `0` | off every company invoice |
+| `WAGTI_COMPANY_DISCOUNT_PAID_BY` | `owner` | who carries that discount: `owner` or `wagti` |
+| `WAGTI_COMPANY_CANCEL_HOURS` | `24` | a company week can be called off for free until this many hours before |
+| `WAGTI_COACH_FEE_MIN` / `_MAX` | `50` / `400` | a coach's fee per hour, SAR |
+| `WAGTI_REFERRAL_CREDIT_SAR` | `10` | each, when an invited friend has played their first paid game (`0` = off) |
+| `WAGTI_REFERRAL_CREDIT_DAYS` | `90` | how long that credit can be used |
+| `WAGTI_REFERRAL_MAX_PERCENT` | `50` | the most of one booking it can take off |
+| `WAGTI_REFERRAL_MAX_FRIENDS` | `10` | friends one person can be credited for |
+| `WAGTI_REFERRAL_PAID_BY` | `wagti` | who carries the invite credit: `wagti` or `owner` |
+| `WAGTI_LAST_MINUTE_MINUTES` | `60` | how close a free hour must be for the last-minute price |
+| `WAGTI_LAST_MINUTE_PERCENT` | `10` | how much less it costs |
+| `WAGTI_LAST_MINUTE_PAID_BY` | `owner` | who carries it: `owner` (opts in per court) or `wagti` |
+| `WAGTI_LAST_MINUTE_ALERT_MAX` | `10` | nearby players texted per free hour (`0` = no alerts) |
+| `WAGTI_LAST_MINUTE_ALERTS_PER_DAY` | `1` | alerts one player gets a day |
+
 Each feature has its own migration (`migrations/006_court_prices.sql`,
 `007_weekly_bookings.sql`, `008_player_cards.sql`, `009_player_requests.sql`,
 `010_tournaments.sql`, `011_refunds.sql`, `012_booking_extras.sql`, `013_email_codes.sql`,
 `014_player_card_details.sql`, `015_player_skills.sql`, `016_open_matches_and_ranking.sql`,
 `017_friends_teams_challenges.sql`, `018_monthly_tournaments_titles_results.sql`, `019_court_closures.sql`,
-`020_court_hours.sql`); until one has run, that feature
+`020_court_hours.sql`, `021_manual_bookings.sql`, `022_special_hours.sql`, `023_reminders.sql`,
+`024_dust_storms.sql`, `025_court_amenities.sql`, `026_companies.sql`, `027_coaches.sql`,
+`028_referrals.sql`, `029_last_minute.sql`); until one has run, that feature
 is off and the rest of the site works as before. `tools/run_jobs.php` also awards match points and
-makes the late-cancel refunds whose time has passed.
+makes the late-cancel refunds whose time has passed, sends the reminders and last-minute alerts,
+makes the company invoices and gives the invite credits.
 
 ## The opening
 The home page opens with a filmed camera move: a floodlit court at night stands
@@ -638,13 +763,23 @@ malaeb/
   group.php  group_pay.php  group_callback.php  includes/groups.php  config/groups.php   # group booking
   includes/waitlist.php  tools/run_jobs.php           # the waiting list, and the scheduled jobs
   booking.php + includes/series.php  series_pay.php  series_callback.php   # fixed weekly booking
-  owner/prices.php  includes/prices.php                # cheaper quiet hours
+  owner/prices.php  includes/prices.php                # prices by time of day (cheaper or dearer)
+  owner/manual.php  includes/manual.php                # bookings the owner adds (phone, WhatsApp, at the court)
+  includes/reminders.php                               # the text before the booking
+  owner/storm.php  includes/storms.php                 # dust storm: a free move
+  includes/amenities.php                               # covered / air-conditioned
+  company.php  company_pay.php  company_callback.php  includes/companies.php   # company weeks, monthly invoice
+  coach.php  includes/coaches.php                      # coach with the court
+  invite.php  includes/referrals.php                   # invite a friend
+  owner/deal.php  deals.php  includes/lastminute.php   # last-minute price and alerts
+  admin/approvals.php                                  # the admin approves companies and coaches
   includes/slots.php  owner/closures.php  owner/hours.php  next_slots.php   # is a time free: clashes, past midnight, closed hours, opening hours, the nearest free time
   player.php  rate.php  includes/players.php  config/districts.php        # cards, ratings, points
   need_player.php  includes/requests.php               # «ناقصنا لاعب»
   tournaments.php  tournament.php  tournament_pay.php  tournament_callback.php  owner/tournaments.php  includes/tournaments.php
   config/features.php                                  # the settings of all of the above
   tests/feature_tests.php                              # prices, weeks, points, nearby, tournaments
+  tests/ten_tests.php                                  # dearer hours, coach fee, last-minute cut, the safe defaults
   forgot.php  reset_code.php  reset_password.php  includes/password_reset.php   # forgot password
   verify.php  includes/otp.php  includes/sms.php  config/sms.php   # phone code step
   includes/i18n.php  includes/lang/ar.php   # Arabic / English
